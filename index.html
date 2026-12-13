@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0A0D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>SCENE MATE</title>
+<meta name="description" content="SCENE MATE — 장면과 배역을 골라 혼자 연기를 연습하고, 음성·제스처로 핸즈프리 촬영하고, 빈 배역으로 협업하는 모바일 웹.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <main id="view" tabindex="-1"></main>
+  <nav id="tabbar" aria-label="주요 메뉴">
+    <a href="#home" data-tab="home"><span class="ic" data-i="home"></span><span>홈</span><i class="dot"></i></a>
+    <a href="#explore" data-tab="explore"><span class="ic" data-i="compass"></span><span>탐색</span><i class="dot"></i></a>
+    <a href="#shoot" data-tab="shoot" class="create"><span class="cbtn"><span class="ic" data-i="clapper"></span></span><span>촬영</span></a>
+    <a href="#collab" data-tab="collab"><span class="ic" data-i="users"></span><span>협업</span><i class="dot"></i></a>
+    <a href="#my" data-tab="my"><span class="ic" data-i="user"></span><span>마이</span><i class="dot"></i></a>
+  </nav>
+  <div id="sheet-root"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
