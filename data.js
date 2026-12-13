@@ -49,7 +49,7 @@ window.SM_DATA = (() => {
   const OFFICIAL = new Set(['tvN DRAMA', 'tvN D ENT', '디글 :Diggle', 'SBS 옛날 드라마 - 빽드', 'SBS 스브스 Drama', 'KBS Drama', 'TV-People', '오분순삭', 'JTBC Drama', 'TVING 티빙', "잇츠뉴 It'sNEW", 'CJ ENM Movie', '플러스엠 엔터테인먼트']);
   const C = (name, actor) => ({ name, actor });
   // clip(id, work, youtubeId, scene label, channel, characters, {quote, long, embed})
-  const K = (yt, work, scene, channel, chars, o = {}) => ({ id: 'c-' + yt.replace(/[^A-Za-z0-9]/g, '_'), yt, work, scene, channel, chars, quote: o.quote || null, long: !!o.long, embed: o.embed !== false, official: OFFICIAL.has(channel) });
+  const K = (yt, work, scene, channel, chars, o = {}) => ({ id: 'c-' + yt.replace(/[^A-Za-z0-9]/g, '_'), yt, work, scene, channel, chars, quote: o.quote || null, lines: o.lines || [], long: !!o.long, embed: o.embed !== false, official: OFFICIAL.has(channel) });
   const HW = C('백현우', '김수현'), HI = C('홍해인', '김지원');
   const KS = C('김신', '공유'), GR = C('저승사자', '이동욱'), ET = C('지은탁', '김고은');
   const clips = [
@@ -75,7 +75,7 @@ window.SM_DATA = (() => {
     K('JSVIzh4oKJ8', 'moving', '질투하는 봉석이와 희수', '짧은무비', [C('장희수', '고윤정'), C('김봉석', '이정하')]),
     K('4ZNTbNVXkAs', 'lie100', '숨죽이게 되는 이가경', 'tvN DRAMA', [C('이가경', '김유정')]),
     K('4M70Cp1Aq5o', 'lovelyrunner', '앙큼한 류선재 (EP.8)', 'tvN DRAMA', [C('류선재', '변우석'), C('임솔', '김혜윤')], { quote: '너 진짜 자고 갈거야?' }),
-    K('_Vw_jmzs8-M', 'heirs', '차은상에게 서운했던 최영도', 'SBS 스브스 Drama', [C('최영도', '김우빈'), C('차은상', '박신혜')], { quote: '난 그냥 니가 가서 쓸쓸했고!' }),
+    K('_Vw_jmzs8-M', 'heirs', '차은상에게 서운했던 최영도', 'SBS 스브스 Drama', [C('최영도', '김우빈'), C('차은상', '박신혜')], { quote: '난 그냥 니가 가서 쓸쓸했고!', lines: [{ r: 'A', t: '난 그냥 니가 가서 쓸쓸했고!', d: '영상 제목에 인용된 대사 · 제목상 화자 최영도(김우빈)' }] }),
     K('SR6rcaHZhZ4', 'dots', '사과할까요? 고백할까요?', 'KBS Drama', [C('유시진', '송중기'), C('강모연', '송혜교')], { quote: '사과할까요? 고백할까요?' }),
     K('ZSPZ50GVNbo', 'kick1', '시청자 Pick 레전드 에피소드 1위', '오분순삭', [C('나문희', '나문희'), C('박해미', '박해미')], { long: true }),
     K('g04Nic7pcLU', 'kick2', '영어 일타 고급 과외', '쇼트스토리', [C('황정음', '황정음'), C('정준혁', '윤시윤')], { embed: false }),
@@ -86,7 +86,7 @@ window.SM_DATA = (() => {
     K('duHW_sxC3Os', 'cloy', '경계선 위의 애틋한 포옹 (EP16)', '디글 :Diggle', [C('리정혁', '현빈'), C('윤세리', '손예진')], { long: true }),
     K('8q0dK1oh6wI', 'hospital', '후배들을 혼내는 김준완', 'tvN DRAMA', [C('김준완', '정경호')], { long: true }),
     K('0dEJWFZCpkg', 'hospital', '안정원을 당황하게 한 양석형의 소원 (EP1)', 'tvN DRAMA', [C('안정원', '유연석'), C('양석형', '김대명')], { long: true }),
-    K('xHHO1iacT5g', 'itaewon', '박새로이의 직진 고백 (16회)', 'JTBC Drama', [C('박새로이', '박서준'), C('조이서', '김다미')], { long: true, quote: '사랑하는데…' }),
+    K('xHHO1iacT5g', 'itaewon', '박새로이의 직진 고백 (16회)', 'JTBC Drama', [C('박새로이', '박서준'), C('조이서', '김다미')], { long: true, quote: '사랑하는데…', lines: [{ r: 'A', t: '사랑하는데…', d: '영상 제목에 인용된 대사 · 제목상 화자 박새로이(박서준)' }] }),
     K('xqBe4L2F2Cc', 'wotm', '대용품이었다는 걸 깨달은 여다경', 'JTBC Drama', [C('여다경', '한소희')], { quote: '난 지선우 대용품일 뿐이었다는 거' }),
     K('twdlS4CBOko', 'sunshine', '외부대신을 참교육하는 유진 초이 (EP9)', 'tvN DRAMA', [C('유진 초이', '이병헌')], { long: true }),
     K('tTd8EaKXcQI', 'sunshine', '유진 초이♥고애신 명장면 하이라이트', 'TVING 티빙', [C('유진 초이', '이병헌'), C('고애신', '김태리')], { long: true }),
@@ -99,6 +99,96 @@ window.SM_DATA = (() => {
     K('SIiaa5TSwtY', 'veteran2', '폼 여전한 서도철', 'CJ ENM Movie', [C('서도철', '황정민')]),
     K('-AZ7cnwn2YI', 'springseoul', '메인 예고편', '플러스엠 엔터테인먼트', [C('전두광', '황정민'), C('이태신', '정우성')], { long: true })
   ];
+
+  /* SCENE MATE 오리지널 연습 대본 — 첫 버전 앱에 들어 있던 창작 대본(실제 드라마·영화 대사 아님) */
+  const originals = [
+    { id: 'unsaid', title: '하지 못한 말', genre: '휴먼', poster: 'linear-gradient(150deg,#6A49C2 8%,#100A20 85%)',
+      synopsis: '출발 전날 밤, 버스 정류장. 졸업 후 먼 도시로 떠나기로 한 지우와, 끝내 붙잡지 못하는 오랜 친구 서준이 마지막으로 마주합니다.',
+      roles: [ { k: 'A', name: '지우', desc: '말을 꺼내는 사람' }, { k: 'B', name: '서준', desc: '대답을 기다리는 사람' } ],
+      lines: [
+        { r: 'A', t: '너한테 할 말이 있어.', d: '망설이며' },
+        { r: 'B', t: '알아. 나도 기다리고 있었어.', d: '차분하게' },
+        { r: 'A', t: '내일이면 정말 떠나는 거야?', d: '시선을 피하며' },
+        { r: 'B', t: '응. 내일 아침 첫차로.', d: '애써 담담하게' },
+        { r: 'A', t: '그동안 고마웠다는 말, 아직 못 했잖아.', d: '목이 메어' },
+        { r: 'B', t: '그런 말은 다시 만날 때 해.', d: '웃으며' },
+        { r: 'A', t: '그럼 꼭 다시 만나야겠네.', d: '눈물을 참으며' },
+        { r: 'B', t: '약속할게. 잘 가, 지우야.', d: '부드럽게' }
+      ] },
+    { id: 'deadline', title: '마감 10분 전', genre: '코미디', poster: 'linear-gradient(150deg,#E2833A 8%,#2A1306 85%)',
+      synopsis: '공모전 마감 10분 전, 파일이 열리지 않는다. 팀장 민서와 팀원 도윤, 하나는 각자의 방식으로 패닉에 빠진다.',
+      roles: [ { k: 'A', name: '도윤', desc: '모든 걸 기계 탓하는 사람' }, { k: 'B', name: '하나', desc: '침착한 척하는 사람' }, { k: 'C', name: '민서', desc: '팀을 지휘하는 사람' } ],
+      lines: [
+        { r: 'C', t: '다들 진정해. 아직 10분 남았어.', d: '숨을 고르며' },
+        { r: 'A', t: '파일이 안 열려요! 컴퓨터가 저를 싫어해요!', d: '과장되게' },
+        { r: 'B', t: '백업은? 백업 했다고 했잖아.', d: '침착한 척' },
+        { r: 'A', t: '했죠. 같은 폴더에.', d: '작은 목소리로' },
+        { r: 'C', t: '도윤아, 그건 백업이 아니야.', d: '체념하며' },
+        { r: 'B', t: '찾았다! 메일에 어제 버전 있어!', d: '벌떡 일어나며' },
+        { r: 'C', t: '좋아, 그걸로 지금 바로 올려.', d: '단호하게' },
+        { r: 'A', t: '역시 저 없으면 안 된다니까요.', d: '뻔뻔하게' }
+      ] },
+    { id: 'call3am', title: '새벽 세 시의 통화', genre: '로맨스', poster: 'linear-gradient(150deg,#3A3F6E 8%,#08091A 85%)',
+      synopsis: '헤어진 지 일 년. 잠들지 못한 새벽, 서준에게 걸려 온 전화 한 통. 둘은 아무 일 없다는 듯 안부를 묻는다.',
+      roles: [ { k: 'A', name: '지우', desc: '전화를 받은 사람' }, { k: 'B', name: '서준', desc: '전화를 건 사람' } ],
+      lines: [
+        { r: 'A', t: '여보세요? 이 시간에 웬일이야.', d: '잠긴 목소리로' },
+        { r: 'B', t: '자고 있었어? 미안, 그냥 끊을게.', d: '서둘러' },
+        { r: 'A', t: '아니야. 안 자고 있었어.', d: '조용히' },
+        { r: 'B', t: '거기도 비 와? 여긴 계속 오네.', d: '어색하게' },
+        { r: 'A', t: '그거 물어보려고 전화한 거 아니잖아.', d: '천천히' },
+        { r: 'B', t: '응. 그냥, 네 목소리 듣고 싶었어.', d: '진심으로' }
+      ] },
+    { id: 'interrogation', title: '취조실', genre: '스릴러', poster: 'linear-gradient(150deg,#2F8C86 8%,#061A1A 85%)',
+      synopsis: '실종 사건의 마지막 목격자. 형사 하린은 무언가 숨기고 있는 참고인 태오를 압박한다.',
+      roles: [ { k: 'A', name: '하린', desc: '진실을 쫓는 형사' }, { k: 'B', name: '태오', desc: '무언가 숨기는 참고인' } ],
+      lines: [
+        { r: 'A', t: '그날 밤 열한 시, 어디 있었죠?', d: '낮고 단호하게' },
+        { r: 'B', t: '집에 있었다고 몇 번을 말해요.', d: '짜증을 숨기며' },
+        { r: 'A', t: '그런데 왜 정류장 카메라에 찍혀 있을까요.', d: '사진을 밀어 놓으며' },
+        { r: 'B', t: '그건… 잠깐 나갔던 거예요.', d: '말을 고르며' },
+        { r: 'A', t: '잠깐이 두 시간이에요?', d: '차갑게' },
+        { r: 'B', t: '변호사 부르기 전엔 더 말 안 할게요.', d: '시선을 피하며' }
+      ] },
+    { id: 'mirror', title: '거울 앞에서', genre: '휴먼', poster: 'linear-gradient(150deg,#4A62C2 8%,#0A0F24 85%)',
+      synopsis: '첫 오디션 직전, 대기실 거울 앞. 유나는 떨리는 자신에게 마지막으로 말을 건다.',
+      roles: [ { k: 'A', name: '유나', desc: '오디션을 앞둔 배우 지망생' } ],
+      lines: [
+        { r: 'A', t: '괜찮아. 손이 떨리는 건 당연한 거야.', d: '거울을 보며' },
+        { r: 'A', t: '삼 년을 이 순간만 기다렸잖아.', d: '스스로 다독이며' },
+        { r: 'A', t: '틀려도 돼. 멈추지만 않으면 돼.', d: '숨을 크게 쉬고' },
+        { r: 'A', t: '좋아. 이제 나가자, 유나야.', d: '미소 지으며' }
+      ] },
+    { id: 'rooftop', title: '옥상 추격', genre: '범죄·액션', poster: 'linear-gradient(150deg,#C2443A 8%,#200808 85%)',
+      synopsis: '건물 옥상 끝, 더는 도망칠 곳이 없다. 경호원 강이와 정체불명의 도둑 레오가 대치한다.',
+      roles: [ { k: 'A', name: '강이', desc: '끝까지 쫓는 경호원' }, { k: 'B', name: '레오', desc: '여유로운 도둑' } ],
+      lines: [
+        { r: 'A', t: '거기까지야. 더 갈 데 없어.', d: '숨을 몰아쉬며' },
+        { r: 'B', t: '경치 좋은데? 같이 구경할래?', d: '느긋하게' },
+        { r: 'A', t: '가방 내려놓고 손 들어.', d: '한 걸음 다가서며' },
+        { r: 'B', t: '미안. 난 내려가는 길을 따로 준비했거든.', d: '씩 웃으며' }
+      ] },
+    { id: 'kitchen', title: '엄마의 레시피', genre: '휴먼', poster: 'linear-gradient(150deg,#B88A2E 8%,#1E1406 85%)',
+      synopsis: '엄마가 떠난 뒤 처음 맞는 명절. 세 남매가 엄마의 손글씨 레시피를 펼쳐 놓고 서툴게 요리를 시작한다.',
+      roles: [ { k: 'A', name: '수아', desc: '첫째, 책임감 강한 언니' }, { k: 'B', name: '민규', desc: '둘째, 분위기 메이커' }, { k: 'C', name: '다은', desc: '막내, 솔직한 아이' } ],
+      lines: [
+        { r: 'A', t: '간장 두 숟갈, 그리고… 적당히?', d: '레시피를 읽으며' },
+        { r: 'B', t: '엄마는 적당히가 제일 어렵다니까.', d: '웃으며' },
+        { r: 'C', t: '이 글씨 봐. 엄마 글씨 맞지?', d: '종이를 쓰다듬으며' },
+        { r: 'A', t: '응. 끝에 별표까지 그려 놨네.', d: '조용히' },
+        { r: 'B', t: '별표는 꼭 맛있게 하라는 뜻이래.', d: '목이 메지만 장난스럽게' },
+        { r: 'C', t: '그럼 우리 진짜 맛있게 만들자.', d: '눈물을 닦으며' }
+      ] },
+    { id: 'confession', title: '도서관 마지막 자리', genre: '로맨스', poster: 'linear-gradient(150deg,#C2497F 8%,#22071A 85%)',
+      synopsis: '시험 기간, 늘 같은 자리에 앉던 두 사람. 오늘은 처음으로 서로에게 말을 건다.',
+      roles: [ { k: 'A', name: '하윤', desc: '먼저 말을 거는 사람' }, { k: 'B', name: '시우', desc: '놀라는 사람' } ],
+      lines: [
+        { r: 'A', t: '저기, 여기 맨날 앉으시죠?', d: '작게 속삭이며' },
+        { r: 'B', t: '아, 네. 혹시 자리 맡으셨어요?', d: '당황하며' },
+        { r: 'A', t: '아뇨. 그냥 이름이 궁금해서요.', d: '용기 내어' },
+        { r: 'B', t: '시우예요. 사실 저도 궁금했어요.', d: '수줍게 웃으며' }
+      ] }
+  ];
   const DEMO_HOSTS = ['지훈', '소희', '예린', '태민', '나래', '도현'];
   const posts = [
     { id: 'p1', sceneId: 'c-gDZqWjjd7mg', host: '지훈', filled: { A: '지훈' }, open: ['B'], due: 2, note: '백현우 역 촬영 끝냈어요. 홍해인 역으로 함께해 주실 분!' },
@@ -107,5 +197,5 @@ window.SM_DATA = (() => {
     { id: 'p4', sceneId: 'c-fbXjsgmYbfY', host: '태민', filled: { A: '태민' }, open: ['B'], due: 6, note: '리정혁 역으로 찍었어요. 윤세리 역 모집합니다.' },
     { id: 'p5', sceneId: 'c-_Vw_jmzs8_M', host: '나래', filled: { A: '도현', B: '나래' }, open: [], due: 0, note: '모집 완료되었습니다. 감사합니다!' }
   ];
-  return { works, clips, posts, GENRES, GENRE_POSTER, DEMO_HOSTS };
+  return { works, clips, originals, posts, GENRES, GENRE_POSTER, DEMO_HOSTS };
 })();

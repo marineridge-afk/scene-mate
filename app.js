@@ -75,7 +75,12 @@ const idb = (() => {
 /* ---------- helpers ---------- */
 const WORK = Object.fromEntries(D.works.map(w => [w.id, w]));
 const thumb = yt => `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`;
-D.scenes = D.clips.filter(c => WORK[c.work]).map(c => { const w = WORK[c.work]; return { ...c, title: w.title, type: w.type, genre: w.genre, year: w.year, net: w.net, logline: w.logline, roles: c.chars.map((ch, i) => ({ k: 'ABCD'[i], name: ch.name, actor: ch.actor })), people: c.chars.length, collab: c.chars.length >= 2, lines: [] }; });
+D.originals.forEach(o => { WORK['o-' + o.id] = { id: 'o-' + o.id, title: o.title, type: '오리지널', genre: o.genre, year: 2026, net: 'SCENE MATE 창작 연습 대본', logline: o.synopsis }; });
+D.works = [...D.works, ...D.originals.map(o => WORK['o-' + o.id])];
+D.scenes = [
+  ...D.clips.filter(c => WORK[c.work]).map(c => { const w = WORK[c.work]; return { ...c, title: w.title, type: w.type, genre: w.genre, year: w.year, net: w.net, logline: w.logline, roles: c.chars.map((ch, i) => ({ k: 'ABCD'[i], name: ch.name, actor: ch.actor })), people: c.chars.length, collab: c.chars.length >= 2, lines: c.lines || [] }; }),
+  ...D.originals.map(o => ({ id: 'o-' + o.id, work: 'o-' + o.id, yt: null, scene: '오리지널 연습 대본', channel: 'SCENE MATE', official: false, original: true, embed: false, long: false, quote: null, poster: o.poster, title: o.title, type: '오리지널', genre: o.genre, year: 2026, net: 'SCENE MATE 창작 연습 대본', logline: o.synopsis, roles: o.roles.map(r => ({ ...r, actor: null })), people: o.roles.length, collab: o.roles.length >= 2, lines: o.lines }))
+];
 const scene = id => D.scenes.find(s => s.id === id);
 const clipsOf = wid => D.scenes.filter(s => s.work === wid);
 const role = (sc, k) => (sc && k) ? sc.roles.find(r => r.k === k) : null;
@@ -104,9 +109,9 @@ function sheet(html, { center = false, onMount } = {}) {
 function confirmBox(title, body, okLabel, onOk, danger = false) {
   sheet(`<h2 class="t3">${title}</h2><p class="cap">${body}</p><div class="row"><button class="btn ghost" data-close>취소</button><button class="btn ${danger ? 'danger' : ''}" id="cfm">${okLabel}</button></div>`, { center: true, onMount: (el, close) => { $('#cfm', el).onclick = () => { close(); onOk(); }; } });
 }
-const posterStyle = sc => `--pg:url('${thumb(sc.yt)}') center/cover no-repeat, ${D.GENRE_POSTER[sc.genre] || '#25242A'}`;
+const posterStyle = sc => sc.yt ? `--pg:url('${thumb(sc.yt)}') center/cover no-repeat, ${D.GENRE_POSTER[sc.genre] || '#25242A'}` : `--pg:${sc.poster || D.GENRE_POSTER[sc.genre]}`;
 const greet = () => { const h = new Date().getHours(); return h < 6 ? '늦은 밤이에요' : h < 12 ? '좋은 아침이에요' : h < 18 ? '좋은 오후예요' : '좋은 저녁이에요'; };
-const sceneMeta = sc => `${sc.type} · ${sc.genre} · ${sc.people ? `등장인물 ${sc.people}명` : '등장인물 확인 중'} · ${sc.long ? '하이라이트 클립' : '쇼츠'}`;
+const sceneMeta = sc => `${sc.type} · ${sc.genre} · ${sc.people ? `등장인물 ${sc.people}명` : '등장인물 확인 중'} · ${!sc.yt ? `대사 ${sc.lines.length}줄` : sc.long ? '하이라이트 클립' : '쇼츠'}`;
 const isBm = id => S.bookmarks.includes(id);
 function toggleBm(id) { S.bookmarks = isBm(id) ? S.bookmarks.filter(x => x !== id) : [id, ...S.bookmarks]; save(); toast(isBm(id) ? '저장한 장면에 추가했어요' : '저장을 해제했어요'); }
 
@@ -152,6 +157,7 @@ function mountPlayer(box, sc, ev = {}) {
     box.innerHTML = `<div class="ytfail" style="${posterStyle(sc)}"><div class="shade"></div><div class="ytfail-in"><p class="lbl">${msg}</p><a class="btn sm" href="${ytUrl(sc)}" target="_blank" rel="noopener">${ico('play', 's18')} YouTube에서 열기</a></div></div>`;
     ev.onFail && ev.onFail();
   };
+  if (!sc.yt) { box.className = 'ytbox wide'; box.innerHTML = `<div class="ytfail" style="${posterStyle(sc)}"><div class="shade"></div><div class="ytfail-in"><span class="tag purple" style="align-self:flex-start">SCENE MATE 오리지널</span><p class="t3">${esc(sc.title)}</p><p class="cap">창작 연습 대본 · 참고 영상 없음 · 대사 ${sc.lines.length}줄</p></div></div>`; return { destroy() {} }; }
   if (!sc.embed) { fallback('이 영상은 게시자 설정으로 사이트 안에서 재생할 수 없어요.'); return { destroy() {} }; }
   box.innerHTML = `<div class="ytslot"></div><div class="ytload" style="${posterStyle(sc)}"><span class="playfab" style="position:static!important">${ico('play', 's20')}</span></div>`;
   let player = null, dead = false;
@@ -197,7 +203,7 @@ routes.home = () => {
       <button class="btn sm" data-cont="${id}">이어서 연습하기</button></div>`; }).join('')}</div>`
       : `<div class="card row"><div class="grow"><p class="bm">아직 연습 기록이 없어요</p><p class="cap">장면과 극중 배역을 고르면 여기에서 이어서 할 수 있어요.</p></div><a class="btn sm" style="width:auto" href="#explore">장면 찾기</a></div>`}
     <h2 class="t3">장르로 찾기</h2>
-    <div class="hs" style="gap:8px"><button class="chip" data-type="드라마">드라마</button><button class="chip" data-type="영화">영화</button>${D.GENRES.map(g => `<button class="chip" data-genre="${g}">${g}</button>`).join('')}</div>
+    <div class="hs" style="gap:8px"><button class="chip" data-type="드라마">드라마</button><button class="chip" data-type="영화">영화</button><button class="chip" data-type="오리지널">오리지널 대본</button>${D.GENRES.map(g => `<button class="chip" data-genre="${g}">${g}</button>`).join('')}</div>
     <div class="sect-head"><h2 class="t3">함께 연기할 수 있는 장면</h2><a href="#collab">협업 보기</a></div>
     <div class="hs">${collabScenes.slice(0, 10).map(vcard).join('')}</div>
     <div class="sect-head"><h2 class="t3">공식 채널 하이라이트</h2><a href="#explore">더 보기</a></div>
@@ -250,7 +256,7 @@ routes.explore = () => {
     <div class="page-head"><h1 class="t1">탐색</h1><div class="row" style="gap:8px"><a class="icbtn" href="#my-saved" aria-label="저장한 장면">${ico('bookmark', 's20')}</a><button class="icbtn" id="fbtn" aria-label="필터 및 정렬">${ico('filter', 's20')}</button></div></div>
     <form class="search" id="sform" role="search"><span class="muted">${ico('search', 's20')}</span><input id="q" type="search" enterkeyhint="search" placeholder="작품, 장면, 캐릭터, 배우로 검색" value="${esc(EX.q)}" aria-label="검색어" autocomplete="off"><button type="button" class="icbtn" id="vsearch" style="width:36px;height:36px;background:none;color:var(--lav)" aria-label="음성으로 검색">${ico('mic', 's20')}</button></form>
     <div id="recent"></div>
-    <div class="seg" role="tablist">${['전체', '드라마', '영화'].map(t => `<button role="tab" class="${EX.type === t ? 'on' : ''}" data-t="${t}" aria-selected="${EX.type === t}">${t} <span class="muted">${t === '전체' ? D.works.length : D.works.filter(w => w.type === t).length}</span></button>`).join('')}</div>
+    <div class="seg" role="tablist">${['전체', '드라마', '영화', '오리지널'].map(t => `<button role="tab" class="${EX.type === t ? 'on' : ''}" data-t="${t}" aria-selected="${EX.type === t}">${t} <span class="muted">${t === '전체' ? D.works.length : D.works.filter(w => w.type === t).length}</span></button>`).join('')}</div>
     <div class="filter-group"><span>장르</span><div class="hs" style="gap:8px">${D.GENRES.map(g => `<button class="chip ${EX.genre.includes(g) ? 'on' : ''}" data-f="genre" data-v="${g}" aria-pressed="${EX.genre.includes(g)}">${g}</button>`).join('')}</div></div>
     <div class="filter-group"><span>등장인물 수</span><div class="chips">${PEOPLE.map(([v, l]) => `<button class="chip ${EX.people.includes(v) ? 'on' : ''}" data-f="people" data-v="${v}" aria-pressed="${EX.people.includes(v)}">${l}</button>`).join('')}</div></div>
     <label class="switch"><span class="lbl">상대역과 협업 가능한 장면만</span><input type="checkbox" id="fcollab" ${EX.collab ? 'checked' : ''}></label>
@@ -294,7 +300,7 @@ function resetFilters() { resetEX(); routes.explore(); toast('검색과 필터�
 function filterSheet() {
   const g = (k, opts) => opts.map(([v, l]) => `<button class="chip ${EX[k].includes(v) ? 'on' : ''}" data-sf="${k}" data-v="${v}">${l}</button>`).join('');
   sheet(`<div class="between"><h2 class="t3">필터 · 정렬</h2><button class="icbtn" data-close aria-label="닫기">${ico('close', 's20')}</button></div>
-    <div class="filter-group"><span>구분</span><div class="chips">${['전체', '드라마', '영화'].map(t => `<button class="chip ${EX.type === t ? 'on' : ''}" data-st="${t}">${t}</button>`).join('')}</div></div>
+    <div class="filter-group"><span>구분</span><div class="chips">${['전체', '드라마', '영화', '오리지널'].map(t => `<button class="chip ${EX.type === t ? 'on' : ''}" data-st="${t}">${t}</button>`).join('')}</div></div>
     <div class="filter-group"><span>장르</span><div class="chips">${g('genre', D.GENRES.map(x => [x, x]))}</div></div>
     <div class="filter-group"><span>등장인물 수</span><div class="chips">${g('people', PEOPLE)}</div></div>
     <div class="filter-group"><span>정렬</span><div class="chips">${SORTS.map(([v, l]) => `<button class="chip ${EX.sort === v ? 'on' : ''}" data-ss="${v}">${l}</button>`).join('')}</div></div>
@@ -345,8 +351,8 @@ routes.scene = id => {
     <div style="padding:0 20px"><div id="player"></div></div>
     <div class="dbody" style="margin-top:16px">
       <div class="row" style="gap:6px;flex-wrap:wrap"><span class="tag ${sc.type === '영화' ? 'purple' : ''}">${sc.type}</span><span class="tag">${sc.genre}</span>${sc.official ? '<span class="tag ok">공식 채널</span>' : ''}${sc.collab ? '<span class="tag pink">협업 가능</span>' : ''}</div>
-      <div><h1 class="t2">${esc(sc.scene)}</h1><p class="cap">${esc(sc.title)} · ${sc.year} · 출처 ${esc(sc.channel)}</p></div>
-      <a class="btn sm outline" href="${ytUrl(sc)}" target="_blank" rel="noopener" style="width:auto;align-self:flex-start">${ico('share', 's16')} YouTube에서 열기</a>
+      <div><h1 class="t2">${esc(sc.yt ? sc.scene : sc.title)}</h1><p class="cap">${esc(sc.title)} · ${sc.year} · ${sc.yt ? `출처 ${esc(sc.channel)}` : '창작 연습 대본'}</p></div>
+      ${sc.yt ? `<a class="btn sm outline" href="${ytUrl(sc)}" target="_blank" rel="noopener" style="width:auto;align-self:flex-start">${ico('share', 's16')} YouTube에서 열기</a>` : '<p class="mic">SCENE MATE가 연습용으로 만든 창작 대본이에요. 실제 드라마·영화 대사가 아니에요.</p>'}
       <div class="seg" role="tablist" id="seg"></div>
       <div id="tabbody"></div>
     </div>
@@ -366,10 +372,12 @@ routes.scene = id => {
     if (tab === 'info') {
       tb.innerHTML = `<div class="stack" style="gap:16px"><p class="bm" style="color:var(--t2);font-weight:400">${esc(sc.logline)}</p>
         <h2 class="t3">이 장면의 등장인물</h2>
-        ${sc.roles.length ? `<div class="stack" style="gap:8px">${sc.roles.map(r => `<div class="card row" style="${rc(r.k)}"><span class="rav">${esc(r.name[0])}</span><div class="grow"><p class="bm" style="font-weight:700">${esc(r.name)}</p><p class="mic">${r.actor ? `배우 ${esc(r.actor)}` : '배우 정보는 영상에서 확인'}</p></div></div>`).join('')}</div>`
+        ${sc.roles.length ? `<div class="stack" style="gap:8px">${sc.roles.map(r => `<div class="card row" style="${rc(r.k)}"><span class="rav">${esc(r.name[0])}</span><div class="grow"><p class="bm" style="font-weight:700">${esc(r.name)}</p><p class="mic">${r.actor ? `배우 ${esc(r.actor)}` : r.desc ? esc(r.desc) : '배우 정보는 영상에서 확인'}</p></div></div>`).join('')}</div>`
           : `<div class="notice">${ico('info', 's20')}<div>이 영상의 등장인물은 아직 확인되지 않아 배역을 등록하지 않았어요. 영상을 보고 자유롭게 연습할 수 있어요.</div></div>`}
         <div class="card"><dl class="kv"><dt>작품</dt><dd>${esc(sc.title)} (${sc.type}, ${sc.year})</dd><dt>방송·배급</dt><dd>${esc(sc.net)}</dd><dt>영상 출처</dt><dd>${esc(sc.channel)}${sc.official ? ' · 공식 채널' : ' · 개인 편집 채널'}</dd><dt>형식</dt><dd>${sc.long ? '하이라이트 클립' : 'YouTube Shorts'}</dd></dl></div>
         <a class="btn sm ghost" href="#work-${sc.work}">「${esc(sc.title)}」의 다른 장면 보기 (${clipsOf(sc.work).length})</a></div>`;
+    } else if (tab === 'line' && sc.lines.length) {
+      tb.innerHTML = `<div class="stack" style="gap:6px"><p class="cap" style="margin-bottom:6px">${sc.yt ? '영상 제목에 인용되어 화자가 확인된 대사만 등록했어요. 나머지는 영상에서 확인해 주세요.' : '등록된 대본이에요.'} ${sel ? `내 배역 ${rpill(sc, sel)} 대사는 굵게 표시돼요.` : ''}</p>${sc.lines.map((l, i) => `<div class="line ${l.r === sel ? 'mine' : ''}" style="${rc(l.r)}"><span class="no">${String(i + 1).padStart(2, '0')}</span><div><p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, l.r))}<span class="dir">(${esc(l.d)})</span></p><p class="txt">${esc(l.t)}</p></div></div>`).join('')}</div>`;
     } else if (tab === 'line') {
       tb.innerHTML = `<div class="stack" style="gap:12px">${sc.quote ? `<div class="karaoke"><p class="mic">영상 제목에 인용된 대사</p><p class="big" style="color:var(--t1)">“${esc(sc.quote)}”</p><p class="mic">말한 인물과 앞뒤 대사는 영상에서 확인해 주세요.</p></div>` : ''}
         <div class="card row"><span style="color:var(--lav)">${ico('eye', 's20')}</span><div class="grow"><p class="bm" style="font-weight:700">${QUOTE_NONE}</p><p class="cap">SCENE MATE는 대본을 임의로 만들지 않아요. 영상을 재생해 실제 대사를 듣고 따라 해 보세요.</p></div></div>
@@ -377,7 +385,7 @@ routes.scene = id => {
       $('#playnow').onclick = () => { try { pl.p ? pl.p.playVideo() : toast('플레이어를 준비하고 있어요'); } catch { window.open(ytUrl(sc), '_blank'); } window.scrollTo({ top: 0, behavior: 'smooth' }); };
     } else {
       tb.innerHTML = sc.roles.length ? `<div class="stack" style="gap:12px"><p class="cap">이 장면에 실제로 등장하는 극중 인물 중에서 연기할 배역을 고르세요. 역할 색은 연습·촬영 화면에서도 같은 색으로 표시돼요.</p>
-        <div class="grid2">${sc.roles.map(r => `<button class="rcard ${sel === r.k ? 'on' : ''}" style="${rc(r.k)}" data-role="${r.k}" aria-pressed="${sel === r.k}"><span class="chk">${ico('check', 's16')}</span><span class="rav">${esc(r.name[0])}</span><span class="bm" style="font-weight:700">${esc(r.name)}</span><span class="cap">${r.actor ? esc(r.actor) : '배우 정보 영상에서 확인'}</span></button>`).join('')}</div>
+        <div class="grid2">${sc.roles.map(r => `<button class="rcard ${sel === r.k ? 'on' : ''}" style="${rc(r.k)}" data-role="${r.k}" aria-pressed="${sel === r.k}"><span class="chk">${ico('check', 's16')}</span><span class="rav">${esc(r.name[0])}</span><span class="bm" style="font-weight:700">${esc(r.name)}</span><span class="cap">${r.actor ? esc(r.actor) : r.desc ? esc(r.desc) : '배우 정보 영상에서 확인'}</span>${sc.lines.length ? `<span class="mic">대사 ${sc.lines.filter(l => l.r === r.k).length}줄</span>` : ''}</button>`).join('')}</div>
         ${sel ? `<div class="card"><p class="lbl" style="margin-bottom:8px">내 배역 ${rpill(sc, sel)}</p><p class="cap">상대역: ${sc.roles.filter(r => r.k !== sel).map(r => esc(r.name)).join(', ') || '없음 (혼자 연기하는 장면)'}</p>${sc.collab ? `<button class="btn sm ghost" id="recruit" style="margin-top:12px">${ico('userPlus', 's18')} 상대역을 협업으로 모집하기</button>` : ''}</div>` : ''}</div>`
         : `<div class="notice">${ico('info', 's20')}<div>등장인물이 확인되지 않은 영상이라 선택할 배역이 없어요. ‘배역 없이 연습하기’로 영상을 따라 연습할 수 있어요.</div></div>`;
       $$('[data-role]', tb).forEach(b => b.onclick = () => { sel = b.dataset.role; S.pick = { sceneId: id, role: sel }; save(); draw(); });
@@ -439,15 +447,16 @@ routes.practice = () => {
       <div><div class="between mic" style="margin-bottom:6px"><span>${esc(sc.title)} · ${esc(sc.scene)}</span><span id="ptime">00:00 / --:--</span></div><div class="pbar" id="pseek" role="progressbar" aria-label="영상 진행"><i id="pbar"></i></div></div>
       <div class="karaoke" style="${rc(me)}">
         <p class="rlabel"><i class="rdot"></i>${me ? `내 배역 · ${esc(rlabel(sc, me))}${ractor(sc, me) ? ` (${esc(ractor(sc, me))})` : ''}` : '배역 미지정 · 자유 연습'}</p>
-        ${sc.quote ? `<p class="mic">영상 제목에 인용된 대사</p><p class="big" id="kbig">${hl(sc.quote, 0)}</p>` : `<p class="big partner" style="color:var(--t1)">${QUOTE_NONE}</p><p class="cap">대사는 영상을 재생해 직접 듣고 따라 해 보세요. 대본은 임의로 만들지 않았어요.</p>`}
+        ${sc.lines.length ? (me && sc.lines.some(l => l.r === me) ? `<p class="mic">등록된 대본 · 내 대사 ${sc.lines.filter(l => l.r === me).length}줄 (촬영 화면에서 상대역과 번갈아 진행돼요)</p><div class="stack" style="gap:2px;max-height:30dvh;overflow:auto">${sc.lines.map((l, i) => `<div class="line ${l.r === me ? 'mine' : ''}" style="${rc(l.r)};padding:8px"><span class="no">${String(i + 1).padStart(2, '0')}</span><div><p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, l.r))}${l.r === me ? ' (나)' : ''}<span class="dir">${esc(l.d)}</span></p><p class="txt">${esc(l.t)}</p></div></div>`).join('')}</div>` : `<p class="kstatus warn">선택한 배역에 연결된 대사가 없어요</p><p class="cap">이 장면에 등록된 대사는 다른 배역의 것이라 대신 표시하지 않아요.</p>`) : sc.quote ? `<p class="mic">영상 제목에 인용된 대사 (화자 미확인)</p><p class="big" id="kbig">${hl(sc.quote, 0)}</p>` : `<p class="big partner" style="color:var(--t1)">${QUOTE_NONE}</p><p class="cap">대사는 영상을 재생해 직접 듣고 따라 해 보세요. 대본은 임의로 만들지 않았어요.</p>`}
         <p class="next">${partners.length ? `상대역 · ${partners.map(r => `<span style="color:var(--r${r.k})">${esc(r.name)}</span>`).join(', ')} — 영상 속 상대 연기에 맞춰 반응해 보세요` : '혼자 연기하는 장면이에요'}</p>
-        ${sc.quote ? `<button class="btn sm ghost" id="pvoice">${ico('mic', 's18')} 음성으로 따라 말하기</button>` : ''}
+        ${sc.quote && !sc.lines.length ? `<button class="btn sm ghost" id="pvoice">${ico('mic', 's18')} 음성으로 따라 말하기</button>` : ''}
       </div>
       <div id="pnote"></div>
       <div class="row"><button class="round" id="prestart" aria-label="처음부터 다시 연습">${ico('restart', 's20')}</button><button class="btn" id="pmain" style="min-height:60px;border-radius:30px"></button><button class="round pur" id="pdone" aria-label="연습 1회 완료">${ico('check', 's20')}</button></div>
       <div class="between"><span class="cap">연습 횟수 <b id="pcount" style="color:var(--t1)">${st.count}</b>회</span><button class="btn sm" style="width:auto" id="pshoot">${ico('camera', 's18')} 이 배역으로 촬영</button></div>
     </div></div>`;
   const drawCtl = () => {
+    if (!sc.yt) { $('#pmain').innerHTML = `${ico('camera', 's20')} 이 대본으로 촬영`; $('#pstate').innerHTML = `<i class="live" style="background:var(--t4)"></i>대본 연습`; $('#pcount').textContent = st.count; return; }
     $('#pmain').innerHTML = st.failed ? `${ico('share', 's20')} YouTube에서 열기` : st.playing ? `${ico('pause', 's20')} 일시정지` : `${ico('play', 's20')} ${st.t > 0.5 ? '이어서 재생' : '영상 재생'}`;
     $('#pstate').innerHTML = st.playing ? `<i class="live blink" style="background:var(--pink)"></i>재생 중` : `<i class="live" style="background:var(--t4)"></i>${st.t > 0.5 ? '일시정지' : '연습 대기'}`;
     $('#pcount').textContent = st.count;
@@ -458,7 +467,7 @@ routes.practice = () => {
     onState: s => { st.playing = s === 1; if (s === 0) { st.count++; persist(); toast(`연습 ${st.count}회 완료! 다시 재생해 반복해 보세요`); } drawCtl(); },
     onFail: () => { st.failed = true; drawCtl(); $('#pnote').innerHTML = `<div class="notice">${ico('alert', 's20')}<div>영상을 사이트 안에서 재생할 수 없어요. YouTube에서 영상을 본 뒤 돌아와 ✓ 버튼으로 연습 횟수를 기록하세요.</div></div>`; }
   });
-  $('#pmain').onclick = () => { if (st.failed) { window.open(ytUrl(sc), '_blank', 'noopener'); return; } const p = pl.p; if (!p) { toast('플레이어를 준비하고 있어요'); return; } st.playing ? p.pauseVideo() : p.playVideo(); };
+  $('#pmain').onclick = () => { if (!sc.yt) { persist(); go('shoot'); return; } if (st.failed) { window.open(ytUrl(sc), '_blank', 'noopener'); return; } const p = pl.p; if (!p) { toast('플레이어를 준비하고 있어요'); return; } st.playing ? p.pauseVideo() : p.playVideo(); };
   $('#prestart').onclick = () => { const p = pl.p; st.upto = 0; if ($('#kbig')) $('#kbig').innerHTML = hl(sc.quote, 0); if (p) { p.seekTo(0, true); p.playVideo(); } toast('처음부터 다시 연습해요'); };
   $('#pdone').onclick = () => { st.count++; persist(); drawCtl(); toast(`연습 ${st.count}회를 기록했어요`); };
   $('#pseek').onclick = e => { const p = pl.p; if (!p || !st.dur) return; const r = e.currentTarget.getBoundingClientRect(); p.seekTo(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * st.dur, true); };
@@ -569,100 +578,233 @@ function pickMime() {
   if (!window.MediaRecorder) return '';
   return ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) || '';
 }
+/* Recording with alternating dialogue:
+ * - 내 대사(rec): 대사 1줄 = 녹화 구간 1개. 음성 인식으로 대사가 끝나면 구간을 닫고 'linedone'에서 다시 촬영/계속/완료를 고른다.
+ * - 상대역 대사(partner): 녹화는 멈춘 채, 대사 길이에 맞춰 자막만 순차 진행한다 (음성 인식 결과로 기록하지 않음).
+ * - 제스처는 기존 MediaPipe GestureRecognizer 인식(1초 유지)을 그대로 쓰고, 상태별 동작에만 연결한다.
+ */
 function recordUI(sc, me, stream) {
-  const myLines = sc.quote ? [{ t: sc.quote, d: '영상 제목에 인용된 대사', i: 0 }] : [];
-  const st = { phase: 'ready', elapsed: 0, lastTick: 0, chunks: [], rec: null, li: 0, upto: 0, gesture: null, gStart: 0, gLastSeen: 0, cooldown: 0, gStatus: S.settings.gesture ? 'load' : 'off-user', raf: 0, cdT: 0, timerT: 0, alive: true };
+  const lines = sc.lines || [];
+  const myCount = me ? lines.filter(l => l.r === me).length : 0;
+  const scripted = myCount > 0;
+  const noScriptMsg = !lines.length ? '이 장면에는 등록된 대본이 없어요.' : !me ? '배역이 선택되지 않아 대본을 표시할 수 없어요.' : `선택한 배역 ‘${rlabel(sc, me)}’에 연결된 대사가 없어요.`;
+  const noScriptWhy = !lines.length ? (sc.yt ? '실제 영상의 대사는 임의로 받아 적지 않아요. 영상에서 확인한 대사로 자유롭게 연기하세요.' : '대본 데이터가 비어 있어요.') : '이 장면에 등록된 대사는 다른 배역의 것이에요. 다른 배역의 대사는 대신 표시하지 않아요.';
+  const st = { phase: 'ready', idx: 0, resumeTo: null, elapsed: 0, lastTick: 0, segs: [], cur: null, upto: 0, pUpto: 0, pT0: 0, pDur: 0, pElapsed: 0, pRaf: 0, srFrom: 0, gesture: null, gStart: 0, gLastSeen: 0, cooldown: 0, gStatus: S.settings.gesture ? 'load' : 'off-user', raf: 0, cdT: 0, timerT: 0, alive: true, srOK: !!SR && S.settings.karaoke, srErr: '' };
+  // start index: first line (scripted) so partner lines before my first line also play
   view.innerHTML = `<div class="cam" id="cam">
     <video class="live" id="vid" playsinline muted autoplay></video><div class="camshade"></div>
     <div class="ctop"><span class="pill" id="cstate"></span><span class="gstat" id="gstat"></span>${rpill(sc, me, ` <span class="muted" id="ccount"></span>`)}</div>
     <div class="gest" id="gest" aria-live="polite"></div>
     <div class="cbottom">
-      ${S.settings.karaoke ? `<div class="mini-k" id="mk" style="${rc(me)}" role="button" tabindex="0" aria-label="다음 대사로 넘기기"></div>` : ''}
+      <div class="mini-k" id="mk" aria-live="polite"></div>
+      <p class="ghint" id="ghint"></p>
       <div class="cctl">
         <button id="bexit" aria-label="촬영 종료">${ico('close', 's20')}나가기<span class="g">&nbsp;</span></button>
-        <button id="bretake">${ico('restart', 's20')}다시 촬영<span class="g">✌️ 브이</span></button>
+        <button id="bretake"></button>
         <button id="bmain" class="main"></button>
-        <button id="bdone">${ico('check', 's20')}완료<span class="g">👍 엄지</span></button>
+        <button id="bdone"></button>
       </div>
     </div></div>`;
   const vid = $('#vid'); vid.srcObject = stream; vid.play().catch(() => {});
   const mime = pickMime();
-  const L = S.settings.karaoke ? makeListener({ onText: t => { const l = myLines[st.li]; if (!l || st.phase !== 'rec') return; const m = matchLen(l.t, t); if (m.upto > st.upto) { st.upto = m.upto; drawK(); } if (m.lastRatio >= 0.85) { st.upto = l.t.length; drawK(); setTimeout(() => { if (myLines[st.li] === l) { nextLine(); } }, 600); } }, onFatal: () => {} }) : null;
+  const myLineAt = i => lines[i] && lines[i].r === me;
+  const nextMyIdx = from => { for (let i = from; i < lines.length; i++) if (lines[i].r === me) return i; return -1; };
+  const myNo = i => lines.slice(0, i + 1).filter(l => l.r === me).length;
 
-  const drawK = () => { const mk = $('#mk'); if (!mk) return; const l = myLines[st.li]; if (!l) { mk.innerHTML = `<p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, me))}</p><p class="big" style="color:var(--t1);font-size:16px">${myLines.length ? '대사를 마쳤어요' : QUOTE_NONE}</p><p class="mic" style="margin-top:4px">${myLines.length ? '👍 엄지 또는 ‘완료’로 저장하세요.' : '영상에서 확인한 대사로 자유롭게 연기하세요. 끝나면 👍 엄지 또는 ‘완료’.'}</p>`; return; } const nx = null; mk.innerHTML = `<p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, me))} — ${esc(l.d)} <span class="muted" style="margin-left:auto">${st.li + 1}/${myLines.length}</span></p><p class="big">${hl(l.t, st.upto)}</p>${nx ? `<p class="mic" style="margin-top:4px"><span style="color:var(--r${nx.r})">다음 · ${esc(rlabel(sc, nx.r))}</span> ${esc(nx.t)}</p>` : ''}<p class="mic" style="margin-top:4px">탭하면 다음 대사로 넘어가요${L ? ' · 말하면 자동 강조' : ''}</p>`; };
-  const nextLine = () => { if (st.li < myLines.length) { st.li++; st.upto = 0; L && L.reset(); drawK(); drawTop(); } };
-  $('#mk') && ($('#mk').onclick = nextLine);
+  /* ----- speech recognition (existing listener) ----- */
+  const L = st.srOK ? makeListener({
+    onText: t => {
+      if (st.phase !== 'rec' || !scripted || performance.now() < st.srFrom) return;
+      const l = lines[st.idx]; if (!l || l.r !== me) return;
+      const m = matchLen(l.t, t);
+      if (m.upto > st.upto) { st.upto = m.upto; drawK(); }
+      if (m.lastRatio >= 0.85) { st.upto = l.t.length; drawK(); lineDone('voice'); }
+    },
+    onState: s => { st.srState = s; if (st.phase === 'rec') drawK(); },
+    onFatal: err => { st.srOK = false; st.srErr = err === 'audio-capture' ? '마이크를 찾을 수 없어 음성 인식을 쓸 수 없어요.' : '음성 인식 권한이 거부되었어요.'; drawK(); }
+  }) : null;
+  const srStart = () => { if (L && st.srOK) { st.srFrom = performance.now() + 450; L.reset(); L.start(); } };
+  const srStop = () => { L && L.stop(); };
+
+  /* ----- segment recorder ----- */
+  const segStart = () => {
+    if (!window.MediaRecorder) { toast('이 브라우저는 녹화를 지원하지 않아요'); return false; }
+    let r; try { r = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); } catch { try { r = new MediaRecorder(stream); } catch { recFail(); return false; } }
+    const seg = { r, chunks: [], lineIdx: scripted ? st.idx : -1, dur: 0, keep: true };
+    r.ondataavailable = e => { if (e.data && e.data.size) seg.chunks.push(e.data); };
+    r.onerror = () => recFail();
+    try { r.start(1000); } catch { recFail(); return false; }
+    st.cur = seg; st.lastTick = performance.now(); return true;
+  };
+  const tick = () => { if (st.phase === 'rec' && st.cur) { const n = performance.now(); const d = (n - st.lastTick) / 1000; st.lastTick = n; st.cur.dur += d; st.elapsed += d; const cs = $('#cstate'); if (cs) cs.innerHTML = `<i class="live blink"></i>REC ${fmt(st.elapsed)}`; } };
+  st.timerT = setInterval(tick, 250);
+  const segClose = keep => new Promise(res => {
+    const seg = st.cur; st.cur = null; if (!seg) return res(null);
+    tick();
+    if (!keep) { st.elapsed -= seg.dur; seg.r.ondataavailable = null; try { seg.r.stop(); } catch {} return res(null); }
+    seg.r.onstop = () => { const blob = new Blob(seg.chunks, { type: seg.r.mimeType || mime || 'video/webm' }); if (blob.size) { st.segs = st.segs.filter(s => s.lineIdx !== seg.lineIdx || seg.lineIdx < 0); st.segs.push({ blob, lineIdx: seg.lineIdx, dur: seg.dur }); } res(blob); };
+    try { seg.r.stop(); } catch { res(null); }
+  });
+  const recFail = () => { st.cur = null; st.phase = scripted ? 'await' : 'ready'; drawAll(); gestOverlay(`<div class="notice err" style="text-align:left">${ico('alert', 's20')}<div><b>녹화에 실패했어요.</b><br>다시 시도하거나, 다른 앱이 카메라를 쓰고 있지 않은지 확인해 주세요.</div></div>`); };
+
+  /* ----- flow ----- */
+  const countdown = (msg, then) => {
+    st.phase = 'countdown'; drawAll(); srStop();
+    let n = 3; const show = () => gestOverlay(`<div class="countdown">${n}</div><p class="cap" style="color:#eee;text-shadow:0 1px 8px #000">${msg}</p>`);
+    show(); clearInterval(st.cdT);
+    st.cdT = setInterval(() => { n--; if (n <= 0) { clearInterval(st.cdT); gestOverlay(''); then(); } else show(); }, 1000);
+  };
+  const runLine = () => {
+    if (!scripted) return;
+    if (st.idx >= lines.length) { st.phase = 'end'; srStop(); drawAll(); toast('장면의 마지막 대사까지 끝났어요'); return; }
+    if (myLineAt(st.idx)) { st.phase = 'await'; drawAll(); return; }
+    partner();
+  };
+  const recordMyLine = () => countdown(`${rlabel(sc, me)} · 대사 ${myNo(st.idx)} 촬영`, () => { st.upto = 0; if (!segStart()) return; st.phase = 'rec'; drawAll(); srStart(); });
+  const lineDone = how => {
+    if (st.phase !== 'rec') return;
+    srStop();
+    segClose(true).then(() => { if (!st.alive) return; st.phase = 'linedone'; drawAll(); try { navigator.vibrate && navigator.vibrate(30); } catch {} toast(how === 'voice' ? '대사 인식 완료 · 녹화를 일시정지했어요' : '대사 완료 · 녹화를 일시정지했어요'); });
+  };
+  const partner = () => {
+    const l = lines[st.idx];
+    st.phase = 'partner'; st.pUpto = 0; st.pDur = 900 + l.t.length * 150; st.pElapsed = 0; st.pT0 = performance.now(); srStop(); drawAll();
+    const step = () => {
+      if (!st.alive || st.phase !== 'partner') return;
+      const e = st.pElapsed + (performance.now() - st.pT0);
+      const p = Math.min(1, e / (st.pDur - 500));
+      const n = Math.round(l.t.length * p);
+      if (n !== st.pUpto) { st.pUpto = n; drawK(); }
+      if (e >= st.pDur) { st.idx++; runLine(); return; }
+      st.pRaf = requestAnimationFrame(step);
+    };
+    st.pRaf = requestAnimationFrame(step);
+  };
+  const pauseAny = () => {
+    if (st.phase === 'rec') { tick(); try { st.cur && st.cur.r.pause(); } catch {} srStop(); st.resumeTo = 'rec'; st.phase = 'paused'; drawAll(); toast('촬영을 일시정지했어요'); }
+    else if (st.phase === 'partner') { cancelAnimationFrame(st.pRaf); st.pElapsed += performance.now() - st.pT0; st.resumeTo = 'partner'; st.phase = 'paused'; drawAll(); toast('상대역 자막을 일시정지했어요'); }
+  };
+  const resumeAny = () => {
+    if (st.phase !== 'paused') return;
+    if (st.resumeTo === 'partner') { st.phase = 'partner'; st.pT0 = performance.now(); drawAll(); const l = lines[st.idx]; const step = () => { if (!st.alive || st.phase !== 'partner') return; const e = st.pElapsed + (performance.now() - st.pT0); const n = Math.round(l.t.length * Math.min(1, e / (st.pDur - 500))); if (n !== st.pUpto) { st.pUpto = n; drawK(); } if (e >= st.pDur) { st.idx++; runLine(); return; } st.pRaf = requestAnimationFrame(step); }; st.pRaf = requestAnimationFrame(step); return; }
+    countdown('촬영을 재개해요', () => { try { st.cur && st.cur.r.resume(); } catch {} st.lastTick = performance.now(); st.phase = 'rec'; drawAll(); if (scripted) srStart(); });
+  };
+  const retake = () => {
+    const can = st.phase === 'rec' || st.phase === 'linedone' || (st.phase === 'paused' && st.resumeTo === 'rec') || (st.phase === 'end' && scripted);
+    if (!can) return;
+    srStop();
+    if (st.phase === 'end') { const last = [...lines.keys()].filter(i => lines[i].r === me).pop(); st.idx = last; }
+    const target = st.idx;
+    const drop = () => { st.segs = st.segs.filter(s => s.lineIdx !== target || target < 0); if (!scripted) { st.segs = []; st.elapsed = 0; } };
+    const go2 = () => { drop(); toast(scripted ? `대사 ${myNo(target)}을(를) 다시 촬영해요` : '녹화를 지우고 다시 촬영해요'); if (scripted) { st.idx = target; recordMyLine(); } else countdown('다시 촬영을 시작해요', () => { if (segStart()) { st.phase = 'rec'; drawAll(); } }); };
+    if (st.cur) segClose(false).then(go2); else { const kept = st.segs.find(s => s.lineIdx === target); if (kept) st.elapsed -= kept.dur; go2(); }
+  };
+  const continueNext = () => { if (st.phase !== 'linedone') return; st.idx++; runLine(); };
+  const finish = () => {
+    if (!['rec', 'paused', 'linedone', 'partner', 'end', 'await'].includes(st.phase)) return;
+    cancelAnimationFrame(st.pRaf); srStop();
+    if (!st.cur && !st.segs.length) { toast('아직 녹화된 대사가 없어요. 내 대사를 먼저 촬영해 주세요.'); return; }
+    st.phase = 'stopping'; drawAll(); gestOverlay('<p class="t3">영상을 정리하고 있어요…</p>');
+    segClose(true).then(() => { const segs = st.segs.slice().sort((a, b) => a.lineIdx - b.lineIdx); stopAll(); if (!segs.length) { toast('녹화된 영상이 없어요. 다시 촬영해 주세요.'); go('shoot'); return; } review(sc, me, segs); });
+  };
+  const mainAction = () => {
+    const p = st.phase;
+    if (p === 'ready') { if (scripted) { st.idx = 0; runLine(); if (st.phase === 'await') recordMyLine(); } else countdown('촬영을 시작해요', () => { if (segStart()) { st.phase = 'rec'; drawAll(); } }); }
+    else if (p === 'await') recordMyLine();
+    else if (p === 'rec' || p === 'partner') pauseAny();
+    else if (p === 'paused') resumeAny();
+    else if (p === 'linedone') continueNext();
+  };
+
+  /* ----- rendering ----- */
+  const gestOverlay = html => { const g = $('#gest'); if (g) g.innerHTML = html; };
+  const ALLOWED = () => ({
+    ready: ['Open_Palm'], await: ['Open_Palm', 'Thumb_Up'], rec: ['Closed_Fist', 'Victory', 'Thumb_Up'],
+    linedone: ['Open_Palm', 'Victory', 'Thumb_Up'], partner: ['Closed_Fist', 'Thumb_Up'],
+    paused: st.resumeTo === 'rec' ? ['Open_Palm', 'Victory', 'Thumb_Up'] : ['Open_Palm', 'Thumb_Up'], end: scripted ? ['Thumb_Up', 'Victory'] : ['Thumb_Up']
+  }[st.phase] || []);
+  const GLABEL = { ready: { Open_Palm: '시작' }, await: { Open_Palm: '녹화 재개', Thumb_Up: '촬영 완료' }, rec: { Closed_Fist: '일시정지', Victory: '현재 대사 다시', Thumb_Up: '촬영 완료' }, linedone: { Open_Palm: '다음 대사로', Victory: '현재 대사 다시', Thumb_Up: '전체 완료' }, partner: { Closed_Fist: '일시정지', Thumb_Up: '촬영 완료' }, paused: { Open_Palm: '재개', Victory: '현재 대사 다시', Thumb_Up: '촬영 완료' }, end: { Thumb_Up: '결과 확인', Victory: '마지막 대사 다시' } };
   const drawTop = () => {
     const p = st.phase;
-    $('#cstate').innerHTML = p === 'rec' ? `<i class="live blink"></i>REC ${fmt(st.elapsed)}` : p === 'paused' ? `<i class="live" style="background:var(--warn)"></i>일시정지 ${fmt(st.elapsed)}` : p === 'countdown' ? `<i class="live" style="background:var(--pink)"></i>곧 촬영 시작` : `<i class="live" style="background:var(--t3)"></i>촬영 대기`;
-    $('#ccount').textContent = myLines.length ? `${Math.min(st.li + 1, myLines.length)}/${myLines.length}` : '';
+    $('#cstate').innerHTML = p === 'rec' ? `<i class="live blink"></i>REC ${fmt(st.elapsed)}` : p === 'paused' ? `<i class="live" style="background:var(--warn)"></i>일시정지 ${fmt(st.elapsed)}` : p === 'countdown' ? `<i class="live" style="background:var(--pink)"></i>곧 녹화 시작` : p === 'partner' ? `<i class="live" style="background:var(--lav)"></i>상대역 대사 진행 중 · 녹화 멈춤` : p === 'linedone' ? `<i class="live" style="background:var(--ok)"></i>대사 인식 완료 · 일시정지` : p === 'end' ? `<i class="live" style="background:var(--ok)"></i>장면 끝 · ${fmt(st.elapsed)}` : p === 'await' ? `<i class="live" style="background:var(--t3)"></i>내 차례 · 녹화 대기` : `<i class="live" style="background:var(--t3)"></i>촬영 대기`;
+    $('#ccount').textContent = scripted ? `${Math.max(1, Math.min(myNo(Math.min(st.idx, lines.length - 1)) + (myLineAt(st.idx) ? 0 : 1), myCount))}/${myCount}` : '';
     const gs = $('#gstat'); const g = st.gStatus;
     gs.className = 'gstat ' + (g === 'on' ? 'on' : g === 'load' ? 'load' : 'off');
     gs.innerHTML = `<i></i>${g === 'on' ? '제스처 켜짐' : g === 'load' ? '제스처 준비 중' : g === 'off-user' ? '제스처 꺼짐' : '제스처 사용 불가'}`;
     $('#cam').classList.toggle('recording', p === 'rec');
-    const bm = $('#bmain');
-    bm.innerHTML = p === 'rec' ? `${ico('pause', 's20')}일시정지<span class="g">✊ 주먹</span>` : p === 'paused' ? `${ico('play', 's20')}재개<span class="g">✋ 손바닥</span>` : `${ico('play', 's20')}촬영 시작<span class="g">✋ 손바닥</span>`;
-    bm.disabled = p === 'countdown';
-    $('#bretake').disabled = !(p === 'rec' || p === 'paused');
-    $('#bdone').disabled = !(p === 'rec' || p === 'paused');
   };
-  const gestOverlay = html => { $('#gest').innerHTML = html; };
-  const idleHint = () => { if (st.phase === 'ready') gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">준비되면 ✋ 손바닥을 보여 주세요</p><p class="cap" style="color:#ddd">또는 아래 ‘촬영 시작’ 버튼을 눌러요</p>`); else if (st.phase === 'paused') gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">일시정지됨</p><p class="cap" style="color:#ddd">✋ 재개 · ✌️ 다시 촬영 · 👍 완료</p>`); else gestOverlay(''); };
+  const drawK = () => {
+    const mk = $('#mk'); if (!mk) return;
+    if (!scripted) {
+      mk.style.cssText = rc(me);
+      mk.innerHTML = `<p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, me))}</p><p class="kstatus warn">${esc(noScriptMsg)}</p><p class="mic">${esc(noScriptWhy)}${sc.quote && !lines.length ? ` 영상 제목 대사: “${esc(sc.quote)}” (화자 미확인)` : ''}</p>`;
+      return;
+    }
+    if (st.phase === 'end') { mk.style.cssText = rc(me); mk.innerHTML = `<p class="kstatus ok">장면의 모든 대사가 끝났어요</p><p class="mic">녹화한 내 대사 ${st.segs.length}/${myCount}개 · 👍 엄지 또는 ‘완료’로 결과를 확인하세요.</p>`; return; }
+    const l = lines[Math.min(st.idx, lines.length - 1)]; const mine = l.r === me;
+    const nm = nextMyIdx(st.idx + 1);
+    mk.style.cssText = rc(l.r);
+    const head = `<p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, l.r))}${mine ? ' · 내 대사' : ' · 상대역'} <span class="dir">${esc(l.d)}</span></p>`;
+    let status, body;
+    if (!mine) {
+      status = `<p class="kstatus partner">${ico('wave', 's16')} 상대역 대사 진행 중 · 녹화 멈춤</p>`;
+      body = `<p class="big partner-line">${hl(l.t, st.pUpto)}</p>`;
+    } else {
+      const s = st.phase;
+      status = s === 'rec' ? `<p class="kstatus rec">${st.srOK ? `${ico('mic', 's16')} ${st.srState === 'listening' ? '음성 인식 중 · 대사를 말해 주세요' : '마이크 준비 중…'}` : `${ico('micOff', 's16')} 음성 인식 사용 불가 · 말한 뒤 ‘대사 완료’를 누르세요`}</p>`
+        : s === 'linedone' ? `<p class="kstatus ok">${ico('check', 's16')} 대사 인식 완료 · 녹화 일시정지</p>`
+        : s === 'paused' ? `<p class="kstatus warn">일시정지됨</p>`
+        : `<p class="kstatus">내 차례 · ✋ 손바닥 또는 버튼으로 녹화 시작</p>`;
+      body = `<p class="big">${hl(l.t, s === 'linedone' ? l.t.length : st.upto)}</p>`;
+    }
+    const nx = lines[st.idx + 1];
+    const next = nx ? `<p class="mic">다음 · <span style="color:var(--r${nx.r})">${esc(rlabel(sc, nx.r))}</span> ${esc(nx.t)}</p>` : '<p class="mic">마지막 대사예요</p>';
+    const manual = mine && st.phase === 'rec' ? `<button class="btn sm ghost" id="kdone" style="margin-top:6px">${ico('check', 's16')} 대사 완료 (수동)</button>` : '';
+    mk.innerHTML = status + head + body + next + (st.srErr && mine ? `<p class="mic" style="color:var(--warn)">${esc(st.srErr)}</p>` : '') + manual;
+    $('#kdone') && ($('#kdone').onclick = () => lineDone('manual'));
+  };
+  const drawBtns = () => {
+    const p = st.phase;
+    const B = (id, icon, label, g, dis) => { const b = $('#' + id); b.innerHTML = `${ico(icon, 's20')}${label}<span class="g">${g}</span>`; b.disabled = !!dis; };
+    const canRetake = p === 'rec' || p === 'linedone' || (p === 'paused' && st.resumeTo === 'rec') || (p === 'end' && scripted);
+    B('bretake', 'restart', scripted ? '현재 대사 다시' : '다시 촬영', '✌️ 브이', !canRetake);
+    const main = { ready: ['play', '촬영 시작', '✋ 손바닥'], await: ['play', '녹화 재개', '✋ 손바닥'], rec: ['pause', '일시정지', '✊ 주먹'], partner: ['pause', '일시정지', '✊ 주먹'], paused: ['play', '재개', '✋ 손바닥'], linedone: ['next', '계속 진행', '✋ 손바닥'], end: ['check', '장면 끝', ''], countdown: ['play', '준비 중', ''], stopping: ['check', '정리 중', ''] }[p] || ['play', '시작', ''];
+    B('bmain', main[0], main[1], main[2], p === 'countdown' || p === 'stopping' || p === 'end');
+    B('bdone', 'check', p === 'linedone' ? '전체 완료' : '완료', '👍 엄지', !['rec', 'paused', 'linedone', 'partner', 'end', 'await'].includes(p) || (!st.cur && !st.segs.length && p !== 'rec'));
+    const al = ALLOWED(); const lb = GLABEL[p] || {};
+    $('#ghint').innerHTML = st.gStatus === 'on' && al.length ? '제스처 · ' + al.map(k => `${GNAME[k].e} ${lb[k] || GNAME[k].a}`).join('  ') : al.length ? '버튼으로 조작하세요' + (st.gStatus === 'load' ? ' (제스처 준비 중)' : '') : '';
+  };
+  const idleHint = () => {
+    const p = st.phase;
+    if (p === 'ready') gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">준비되면 ✋ 손바닥을 보여 주세요</p><p class="cap" style="color:#ddd;text-shadow:0 1px 8px #000">${scripted ? `${esc(rlabel(sc, me))} 역 · 내 대사 ${myCount}개` : '또는 아래 ‘촬영 시작’ 버튼'}</p>`);
+    else if (p === 'linedone') gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">이 대사, 어떻게 할까요?</p><p class="cap" style="color:#ddd;text-shadow:0 1px 8px #000">✌️ 현재 대사 다시 · ✋ 계속 진행 · 👍 전체 완료</p>`);
+    else if (p === 'paused') gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">일시정지됨</p>`);
+    else gestOverlay('');
+  };
+  const drawAll = () => { drawTop(); drawK(); drawBtns(); idleHint(); };
 
-  const tick = () => { if (st.phase === 'rec') { const n = performance.now(); st.elapsed += (n - st.lastTick) / 1000; st.lastTick = n; $('#cstate').innerHTML = `<i class="live blink"></i>REC ${fmt(st.elapsed)}`; } };
-  st.timerT = setInterval(tick, 250);
-
-  const countdown = (then) => {
-    st.phase = 'countdown'; drawTop();
-    let n = 3;
-    const show = () => gestOverlay(`<div class="countdown">${n}</div><p class="cap" style="color:#eee">${st.rec ? '촬영을 재개해요' : '촬영을 시작해요'}</p>`);
-    show();
-    st.cdT = setInterval(() => { n--; if (n <= 0) { clearInterval(st.cdT); gestOverlay(''); then(); } else show(); }, 1000);
-  };
-  const begin = () => {
-    st.chunks = []; st.elapsed = 0; st.li = 0; st.upto = 0; drawK();
-    if (!window.MediaRecorder) { toast('이 브라우저는 녹화를 지원하지 않아요'); st.phase = 'ready'; drawTop(); idleHint(); return; }
-    try { st.rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
-    catch { try { st.rec = new MediaRecorder(stream); } catch (e) { recFail(); return; } }
-    st.rec.ondataavailable = e => { if (e.data && e.data.size) st.chunks.push(e.data); };
-    st.rec.onerror = () => recFail();
-    try { st.rec.start(1000); } catch { recFail(); return; }
-    st.phase = 'rec'; st.lastTick = performance.now(); drawTop(); idleHint(); L && L.start();
-    toast('촬영을 시작했어요');
-  };
-  const recFail = () => { st.phase = 'ready'; st.rec = null; drawTop(); gestOverlay(`<div class="notice err" style="pointer-events:auto;text-align:left">${ico('alert', 's20')}<div><b>녹화에 실패했어요.</b><br>다시 시도하거나, 다른 앱이 카메라를 쓰고 있지 않은지 확인해 주세요.</div></div>`); };
-  const pauseRec = () => { if (st.phase !== 'rec') return; tick(); try { st.rec.pause(); } catch {} st.phase = 'paused'; L && L.stop(); drawTop(); idleHint(); toast('일시정지했어요'); };
-  const resume = () => { if (st.phase !== 'paused') return; countdown(() => { try { st.rec.resume(); } catch {} st.phase = 'rec'; st.lastTick = performance.now(); drawTop(); idleHint(); L && L.start(); }); };
-  const retake = () => { if (!(st.phase === 'rec' || st.phase === 'paused')) return; const r = st.rec; st.rec = null; if (r) { r.ondataavailable = null; r.onstop = null; try { r.stop(); } catch {} } st.chunks = []; st.elapsed = 0; st.li = 0; st.upto = 0; L && L.stop(); st.phase = 'ready'; drawTop(); drawK(); toast('녹화를 지우고 다시 촬영을 준비해요'); countdown(begin); };
-  const finishRec = () => {
-    if (!(st.phase === 'rec' || st.phase === 'paused')) return;
-    tick(); const r = st.rec; const dur = st.elapsed; L && L.stop();
-    st.phase = 'stopping'; drawTop(); gestOverlay('<p class="t3">영상을 정리하고 있어요…</p>');
-    r.onstop = () => { const type = r.mimeType || mime || 'video/webm'; const blob = new Blob(st.chunks, { type }); stopAll(); if (!blob.size) { toast('녹화된 영상이 없어요. 다시 촬영해 주세요.'); go('shoot'); return; } review(sc, me, blob, dur); };
-    try { r.stop(); } catch { recFail(); }
-  };
-  const mainAction = () => { if (st.phase === 'ready') countdown(begin); else if (st.phase === 'rec') pauseRec(); else if (st.phase === 'paused') resume(); };
   $('#bmain').onclick = mainAction;
   $('#bretake').onclick = retake;
-  $('#bdone').onclick = finishRec;
-  $('#bexit').onclick = () => { if (st.phase === 'rec' || st.phase === 'paused') { pauseRec(); confirmBox('촬영을 그만둘까요?', '지금까지 녹화한 영상은 저장되지 않아요. 저장하려면 ‘완료’를 눌러 주세요.', '나가기', () => { stopAll(); go('shoot'); }, true); } else { stopAll(); go('shoot'); } };
+  $('#bdone').onclick = finish;
+  $('#bexit').onclick = () => { const busy = st.cur || st.segs.length; if (st.phase === 'rec' || st.phase === 'partner') pauseAny(); if (busy) confirmBox('촬영을 그만둘까요?', '지금까지 녹화한 대사는 저장되지 않아요. 저장하려면 ‘완료’를 눌러 주세요.', '나가기', () => { stopAll(); go('shoot'); }, true); else { stopAll(); go('shoot'); } };
 
-  const ACT = { Open_Palm: () => st.phase === 'ready' ? countdown(begin) : resume(), Closed_Fist: pauseRec, Victory: retake, Thumb_Up: finishRec };
-  const allowed = g => ({ ready: ['Open_Palm'], rec: ['Closed_Fist', 'Victory', 'Thumb_Up'], paused: ['Open_Palm', 'Victory', 'Thumb_Up'] }[st.phase] || []).includes(g);
+  /* ----- gestures (existing recognizer, 1초 유지) ----- */
+  const ACT = { Open_Palm: mainAction, Closed_Fist: pauseAny, Victory: retake, Thumb_Up: finish };
   const HOLD = 1000;
-  const ringHTML = (g, p) => { const C = 2 * Math.PI * 54; return `<div class="gring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="54" stroke="rgba(255,255,255,.18)" stroke-width="6" fill="none"/><circle cx="60" cy="60" r="54" stroke="url(#gg)" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}"/><defs><linearGradient id="gg"><stop offset="0" stop-color="#F348A0"/><stop offset="1" stop-color="#FF8A3D"/></linearGradient></defs></svg><div class="core"><span style="font-size:44px">${g.e}</span></div></div><p class="t3" style="text-shadow:0 2px 12px #000">${g.n} 인식 중</p><p class="cap" style="color:#eee">1초 유지하면 ‘${g.a.split(' · ')[0]}’ 실행</p>`; };
+  const ringHTML = (g, p, label) => { const C = 2 * Math.PI * 54; return `<div class="gring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="54" stroke="rgba(255,255,255,.18)" stroke-width="6" fill="none"/><circle cx="60" cy="60" r="54" stroke="url(#gg)" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}"/><defs><linearGradient id="gg"><stop offset="0" stop-color="#F348A0"/><stop offset="1" stop-color="#FF8A3D"/></linearGradient></defs></svg><div class="core"><span style="font-size:44px">${g.e}</span></div></div><p class="t3" style="text-shadow:0 2px 12px #000">${g.n} 인식 중</p><p class="cap" style="color:#eee">1초 유지하면 ‘${label}’ 실행</p>`; };
   const onGesture = (name, now) => {
     if (!st.alive) return;
     if (now < st.cooldown || st.phase === 'countdown' || st.phase === 'stopping') { st.gesture = null; return; }
-    if (name && allowed(name)) {
+    if (name && ALLOWED().includes(name)) {
       if (st.gesture !== name) { st.gesture = name; st.gStart = now; }
       st.gLastSeen = now;
       const p = Math.min(1, (now - st.gStart) / HOLD);
-      gestOverlay(ringHTML(GNAME[name], p));
-      if (p >= 1) { st.gesture = null; st.cooldown = now + 1500; gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">${GNAME[name].e} ${GNAME[name].n} 인식 완료</p>`); try { navigator.vibrate && navigator.vibrate(40); } catch {} ACT[name](); }
+      const label = (GLABEL[st.phase] || {})[name] || GNAME[name].a;
+      gestOverlay(ringHTML(GNAME[name], p, label));
+      if (p >= 1) { st.gesture = null; st.cooldown = now + 1500; gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">${GNAME[name].e} ${GNAME[name].n} 인식 완료 · ${label}</p>`); try { navigator.vibrate && navigator.vibrate(40); } catch {} ACT[name](); }
     } else if (st.gesture && now - st.gLastSeen > 300) { st.gesture = null; idleHint(); }
   };
-  const loop = (rec) => {
+  const loop = rec => {
     let lastT = 0;
     const f = () => {
       if (!st.alive) return;
@@ -677,39 +819,51 @@ function recordUI(sc, me, stream) {
   };
   if (S.settings.gesture) {
     const to = setTimeout(() => { if (st.gStatus === 'load') toast('제스처 모델을 불러오는 중이에요. 그동안 버튼으로 촬영할 수 있어요.'); }, 6000);
-    loadGesture().then(rec => { clearTimeout(to); if (!st.alive) return; st.gStatus = 'on'; drawTop(); loop(rec); }).catch(() => { clearTimeout(to); if (!st.alive) return; st.gStatus = 'fail'; drawTop(); toast('제스처 인식을 불러오지 못했어요. 버튼으로 촬영해 주세요.'); });
+    loadGesture().then(rec => { clearTimeout(to); if (!st.alive) return; st.gStatus = 'on'; drawTop(); drawBtns(); loop(rec); }).catch(() => { clearTimeout(to); if (!st.alive) return; st.gStatus = 'fail'; drawTop(); drawBtns(); toast('제스처 인식을 불러오지 못했어요. 버튼으로 촬영해 주세요.'); });
   }
-  const stopAll = () => { st.alive = false; cancelAnimationFrame(st.raf); clearInterval(st.cdT); clearInterval(st.timerT); L && L.stop(); stream.getTracks().forEach(t => t.stop()); };
-  cleanup = () => { if (st.rec && st.rec.state !== 'inactive') { st.rec.ondataavailable = null; st.rec.onstop = null; try { st.rec.stop(); } catch {} } stopAll(); };
-  document.addEventListener('visibilitychange', function vis() { if (!st.alive) { document.removeEventListener('visibilitychange', vis); return; } if (document.hidden && st.phase === 'rec') pauseRec(); });
-  drawTop(); drawK(); idleHint();
+  const stopAll = () => { st.alive = false; cancelAnimationFrame(st.raf); cancelAnimationFrame(st.pRaf); clearInterval(st.cdT); clearInterval(st.timerT); L && L.stop(); stream.getTracks().forEach(t => t.stop()); };
+  cleanup = () => { if (st.cur) { st.cur.r.ondataavailable = null; st.cur.r.onstop = null; try { st.cur.r.stop(); } catch {} } stopAll(); };
+  document.addEventListener('visibilitychange', function vis() { if (!st.alive) { document.removeEventListener('visibilitychange', vis); return; } if (document.hidden && (st.phase === 'rec' || st.phase === 'partner')) pauseAny(); });
+  window.__sm_rec = st; // for automated checks
+  drawAll();
 }
-function review(sc, me, blob, dur) {
-  const url = URL.createObjectURL(blob);
+function review(sc, me, segs) {
+  const lines = sc.lines || [];
+  const urls = segs.map(s => URL.createObjectURL(s.blob));
+  const total = segs.reduce((a, s) => a + s.dur, 0), size = segs.reduce((a, s) => a + s.blob.size, 0);
+  const label = s => s.lineIdx >= 0 && lines[s.lineIdx] ? `대사 ${lines.slice(0, s.lineIdx + 1).filter(l => l.r === me).length} · ${lines[s.lineIdx].t}` : '전체 촬영';
   view.innerHTML = `<div class="immersive-wrap" style="padding:calc(var(--sat) + 10px) 16px calc(16px + var(--sab));gap:14px">
-    <div class="between"><button class="icbtn" id="rx" aria-label="닫기">${ico('close', 's20')}</button><span class="pill"><i class="live" style="background:var(--ok)"></i>촬영 완료 · ${fmt(dur)}</span>${rpill(sc, me)}</div>
-    <div class="preview"><video id="pv" src="${url}" controls playsinline></video></div>
-    <div><p class="t3">${esc(sc.title)}</p><p class="cap">${esc(rlabel(sc, me))} · ${(blob.size / 1048576).toFixed(1)}MB · 이 기기에만 저장돼요</p></div>
+    <div class="between"><button class="icbtn" id="rx" aria-label="닫기">${ico('close', 's20')}</button><span class="pill"><i class="live" style="background:var(--ok)"></i>촬영 완료 · ${fmt(total)}</span>${rpill(sc, me)}</div>
+    <div class="preview"><video id="pv" src="${urls[0]}" controls playsinline></video></div>
+    <p class="cap" id="pvlabel">${esc(label(segs[0]))}</p>
+    ${segs.length > 1 ? `<div class="stack" style="gap:6px">${segs.map((s, i) => `<button class="line ${i === 0 ? 'cur' : ''}" style="${rc(me)}" data-seg="${i}"><span class="no">${String(i + 1).padStart(2, '0')}</span><div class="grow"><p class="txt" style="color:var(--t1)">${esc(label(s))}</p><p class="mic">${fmt(s.dur)}</p></div></button>`).join('')}<p class="mic">대사 구간이 순서대로 이어서 재생돼요.</p></div>` : ''}
+    <div><p class="t3">${esc(sc.title)}</p><p class="cap">${esc(rlabel(sc, me))} · 구간 ${segs.length}개 · ${(size / 1048576).toFixed(1)}MB · 이 기기에만 저장돼요</p></div>
     <div class="row"><button class="btn ghost" id="rre">${ico('restart', 's20')} 다시 촬영</button><button class="btn" id="rsave">${ico('save', 's20')} 저장</button></div>
-    <div class="row"><button class="btn outline sm" id="rdraft">임시 저장</button><button class="btn outline sm" id="rdl">기기에 내려받기</button><button class="btn outline sm" id="rdel" style="color:var(--err)">버리기</button></div>
+    <div class="row"><button class="btn outline sm" id="rdraft">임시 저장</button><button class="btn outline sm" id="rdl">구간 내려받기</button><button class="btn outline sm" id="rdel" style="color:var(--err)">버리기</button></div>
   </div>`;
+  let curI = 0;
+  const pv = $('#pv');
+  const show = (i, play) => { curI = i; pv.src = urls[i]; $('#pvlabel').textContent = label(segs[i]); $$('[data-seg]').forEach(b => b.classList.toggle('cur', +b.dataset.seg === i)); if (play) pv.play().catch(() => {}); };
+  pv.onended = () => { if (curI < urls.length - 1) show(curI + 1, true); };
+  $$('[data-seg]').forEach(b => b.onclick = () => show(+b.dataset.seg, true));
   let handled = false;
   const store = async status => {
     if (handled) return; handled = true;
     const id = 't' + Date.now().toString(36);
-    try { await idb.put(id, blob); } catch { handled = false; toast('저장 공간이 부족하거나 저장소를 쓸 수 없어 저장하지 못했어요. ‘기기에 내려받기’를 이용해 주세요.'); return; }
-    S.takes.unshift({ id, sceneId: sc.id, role: me, dur: Math.round(dur), size: blob.size, type: blob.type, at: Date.now(), status }); save();
+    try { for (let i = 0; i < segs.length; i++) await idb.put(`${id}_${i}`, segs[i].blob); }
+    catch { handled = false; toast('저장 공간이 부족하거나 저장소를 쓸 수 없어 저장하지 못했어요. ‘구간 내려받기’를 이용해 주세요.'); return; }
+    S.takes.unshift({ id, sceneId: sc.id, role: me, dur: Math.round(total), size, type: segs[0].blob.type, at: Date.now(), status, segs: segs.map((s, i) => ({ key: `${id}_${i}`, lineIdx: s.lineIdx, dur: Math.round(s.dur) })) }); save();
     toast(status === 'saved' ? '테이크를 저장했어요' : '임시 저장했어요');
     go(status === 'saved' ? 'my-takes' : 'my-drafts');
   };
   $('#rsave').onclick = () => store('saved');
   $('#rdraft').onclick = () => store('draft');
-  $('#rre').onclick = () => { URL.revokeObjectURL(url); go('shoot'); setTimeout(() => $('#sgo')?.click(), 50); };
-  $('#rdl').onclick = () => { const a = document.createElement('a'); a.href = url; a.download = `scenemate-${sc.id}-${me}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`; document.body.appendChild(a); a.click(); a.remove(); };
-  const discard = () => confirmBox('이 테이크를 버릴까요?', '저장하지 않은 영상은 복구할 수 없어요.', '버리기', () => { handled = true; URL.revokeObjectURL(url); go('shoot'); }, true);
+  $('#rre').onclick = () => { urls.forEach(URL.revokeObjectURL); handled = true; go('shoot'); setTimeout(() => $('#sgo')?.click(), 50); };
+  $('#rdl').onclick = () => { const a = document.createElement('a'); a.href = urls[curI]; a.download = `scenemate-${sc.id}-${curI + 1}.${segs[curI].blob.type.includes('mp4') ? 'mp4' : 'webm'}`; document.body.appendChild(a); a.click(); a.remove(); };
+  const discard = () => confirmBox('이 촬영을 버릴까요?', '저장하지 않은 영상은 복구할 수 없어요.', '버리기', () => { handled = true; urls.forEach(URL.revokeObjectURL); go('shoot'); }, true);
   $('#rdel').onclick = discard;
   $('#rx').onclick = () => handled ? go('shoot') : discard();
-  cleanup = () => { setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  cleanup = () => { setTimeout(() => urls.forEach(URL.revokeObjectURL), 1000); };
 }
 
 /* ---------- COLLAB ---------- */
@@ -845,15 +999,20 @@ const takeRow = t => { const sc = scene(t.sceneId); return sc ? `<div class="tak
 function bindTakes() {
   $$('[data-play]').forEach(b => b.onclick = async () => {
     const t = S.takes.find(x => x.id === b.dataset.play); const sc = scene(t.sceneId);
-    let blob; try { blob = await idb.get(t.id); } catch {}
-    if (!blob) { toast('영상 파일을 찾을 수 없어요. 브라우저 데이터가 지워졌을 수 있어요.'); return; }
-    const url = URL.createObjectURL(blob);
-    sheet(`<div class="between"><p class="t3">${esc(sc.title)}</p><button class="icbtn" data-close aria-label="닫기">${ico('close', 's20')}</button></div><div class="preview"><video src="${url}" controls playsinline autoplay></video></div><p class="cap">${rpill(sc, t.role)} · ${fmt(t.dur)} · ${t.status === 'saved' ? '저장됨' : '임시 저장'}</p>
+    const keys = t.segs && t.segs.length ? t.segs.map(s => s.key) : [t.id];
+    const blobs = [];
+    try { for (const k of keys) { const bl = await idb.get(k); if (bl) blobs.push(bl); } } catch {}
+    if (!blobs.length) { toast('영상 파일을 찾을 수 없어요. 브라우저 데이터가 지워졌을 수 있어요.'); return; }
+    const urls = blobs.map(x => URL.createObjectURL(x));
+    const lab = i => { const s = t.segs && t.segs[i]; const l = s && s.lineIdx >= 0 && sc.lines[s.lineIdx]; return l ? `구간 ${i + 1}/${urls.length} · ${l.t}` : urls.length > 1 ? `구간 ${i + 1}/${urls.length}` : ''; };
+    sheet(`<div class="between"><p class="t3">${esc(sc.title)}</p><button class="icbtn" data-close aria-label="닫기">${ico('close', 's20')}</button></div><div class="preview"><video id="tv" src="${urls[0]}" controls playsinline autoplay></video></div><p class="mic" id="tvl">${esc(lab(0))}</p><p class="cap">${rpill(sc, t.role)} · ${fmt(t.dur)} · ${t.status === 'saved' ? '저장됨' : '임시 저장'}</p>
       <div class="row">${t.status === 'draft' ? '<button class="btn sm" id="tsave">저장으로 옮기기</button>' : ''}<button class="btn sm ghost" id="tdl">내려받기</button><button class="btn sm danger" id="tdel">삭제</button></div>`, {
       onMount: (el, close) => {
-        $('#tdl', el).onclick = () => { const a = document.createElement('a'); a.href = url; a.download = `scenemate-${t.sceneId}-${t.role}.${(t.type || '').includes('mp4') ? 'mp4' : 'webm'}`; document.body.appendChild(a); a.click(); a.remove(); };
+        let i = 0; const tv = $('#tv', el);
+        tv.onended = () => { if (i < urls.length - 1) { i++; tv.src = urls[i]; $('#tvl', el).textContent = lab(i); tv.play().catch(() => {}); } };
+        $('#tdl', el).onclick = () => { const a = document.createElement('a'); a.href = urls[i]; a.download = `scenemate-${t.sceneId}-${i + 1}.${(t.type || '').includes('mp4') ? 'mp4' : 'webm'}`; document.body.appendChild(a); a.click(); a.remove(); };
         $('#tsave', el) && ($('#tsave', el).onclick = () => { t.status = 'saved'; save(); close(); toast('테이크를 저장했어요'); render(); });
-        $('#tdel', el).onclick = () => { close(); confirmBox('테이크를 삭제할까요?', '삭제한 영상은 복구할 수 없어요.', '삭제', async () => { try { await idb.del(t.id); } catch {} S.takes = S.takes.filter(x => x.id !== t.id); save(); toast('삭제했어요'); render(); }, true); };
+        $('#tdel', el).onclick = () => { close(); confirmBox('테이크를 삭제할까요?', '삭제한 영상은 복구할 수 없어요.', '삭제', async () => { try { for (const k of keys) await idb.del(k); } catch {} S.takes = S.takes.filter(x => x.id !== t.id); save(); toast('삭제했어요'); render(); }, true); };
       }
     });
   });
