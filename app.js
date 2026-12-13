@@ -78,7 +78,7 @@ const thumb = yt => `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`;
 D.originals.forEach(o => { WORK['o-' + o.id] = { id: 'o-' + o.id, title: o.title, type: '오리지널', genre: o.genre, year: 2026, net: 'SCENE MATE 창작 연습 대본', logline: o.synopsis }; });
 D.works = [...D.works, ...D.originals.map(o => WORK['o-' + o.id])];
 D.scenes = [
-  ...D.clips.filter(c => WORK[c.work]).map(c => { const w = WORK[c.work]; return { ...c, title: w.title, type: w.type, genre: w.genre, year: w.year, net: w.net, logline: w.logline, roles: c.chars.map((ch, i) => ({ k: 'ABCD'[i], name: ch.name, actor: ch.actor })), people: c.chars.length, collab: c.chars.length >= 2, lines: c.lines || [] }; }),
+  ...D.clips.filter(c => WORK[c.work]).map(c => { const w = WORK[c.work]; return { ...c, title: w.title, type: w.type, genre: w.genre, year: w.year, net: w.net, logline: w.logline, roles: c.chars.map((ch, i) => ({ k: 'ABCD'[i], cid: ch.id, name: ch.name, actor: ch.actor, extra: !!ch.extra })), people: c.chars.filter(ch => !ch.extra).length, collab: c.chars.length >= 2, lines: (c.lines || []).map(l => ({ r: 'ABCD'[c.chars.findIndex(ch => ch.id === l.c)], c: l.c, t: l.t, d: '' })).filter(l => l.r) }; }),
   ...D.originals.map(o => ({ id: 'o-' + o.id, work: 'o-' + o.id, yt: null, scene: '오리지널 연습 대본', channel: 'SCENE MATE', official: false, original: true, embed: false, long: false, quote: null, poster: o.poster, title: o.title, type: '오리지널', genre: o.genre, year: 2026, net: 'SCENE MATE 창작 연습 대본', logline: o.synopsis, roles: o.roles.map(r => ({ ...r, actor: null })), people: o.roles.length, collab: o.roles.length >= 2, lines: o.lines }))
 ];
 const scene = id => D.scenes.find(s => s.id === id);
@@ -86,7 +86,7 @@ const clipsOf = wid => D.scenes.filter(s => s.work === wid);
 const role = (sc, k) => (sc && k) ? sc.roles.find(r => r.k === k) : null;
 const rc = k => `--rc:${k ? `var(--r${k})` : 'var(--lav)'}`;
 const rlabel = (sc, k) => role(sc, k)?.name || '배역 미지정';
-const ractor = (sc, k) => role(sc, k)?.actor || '';
+const ractor = (sc, k) => role(sc, k)?.actor || (role(sc, k)?.extra ? '연습용 상대역' : '');
 const rpill = (sc, k, extra = '') => `<span class="rpill" style="${rc(k)}"><i class="rdot"></i>${esc(rlabel(sc, k))}${ractor(sc, k) ? ` <span class="muted" style="font-weight:400">${esc(ractor(sc, k))}</span>` : ''}${extra}</span>`;
 const ytUrl = sc => sc.long ? `https://www.youtube.com/watch?v=${sc.yt}` : `https://www.youtube.com/shorts/${sc.yt}`;
 const QUOTE_NONE = '영상에서 명대사 확인하기';
@@ -214,7 +214,7 @@ routes.home = () => {
   $$('[data-cont]').forEach(b => b.onclick = () => { const id = b.dataset.cont; S.pick = { sceneId: id, role: S.progress[id].role }; save(); go('practice'); });
   $('#bell').onclick = notifSheet;
 };
-const charLine = sc => sc.roles.length ? sc.roles.map(r => esc(r.name)).join(' · ') : '등장인물 확인 중';
+const charLine = sc => sc.roles.some(r => !r.extra) ? sc.roles.filter(r => !r.extra).map(r => esc(r.name)).join(' · ') : '등장인물 확인 중';
 const vcard = sc => `<a class="vcard" href="#scene-${sc.id}"><div class="poster" style="${posterStyle(sc)}"><div class="between"><span class="tag" style="background:rgba(0,0,0,.55);color:#fff">${sc.type}</span>${sc.official ? '<span class="tag ok">공식</span>' : ''}</div><div><p class="t3" style="color:#fff;text-shadow:0 1px 8px #000">${esc(sc.title)}</p><p class="mic" style="color:#eee;text-shadow:0 1px 6px #000">${charLine(sc)}</p></div></div><p class="mic" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sc.scene)}</p></a>`;
 const scard = sc => `<a class="scard" href="#scene-${sc.id}"><div class="poster" style="${posterStyle(sc)}"><span class="pmark">${ico('play', 's16')}</span></div><div class="meta"><div class="tags"><span class="tag">${sc.type}</span><span class="tag">${sc.genre}</span>${sc.official ? '<span class="tag ok">공식 채널</span>' : ''}${sc.collab ? '<span class="tag pink">협업 가능</span>' : ''}</div><p class="tit">${esc(sc.title)}</p><p class="cap" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sc.scene)}</p><p class="mic">${charLine(sc)}</p></div>${isBm(sc.id) ? `<span style="color:var(--pink)">${ico('bookmarkFill', 's18')}</span>` : ''}</a>`;
 function notifSheet() {
@@ -281,7 +281,7 @@ function drawRecent() {
   $$('[data-r]', el).forEach(b => b.onpointerdown = e => { e.preventDefault(); EX.q = b.dataset.r; $('#q').value = EX.q; drawResults(); el.innerHTML = ''; });
   $('#rclear').onpointerdown = e => { e.preventDefault(); S.recent = []; save(); el.innerHTML = ''; };
 }
-const workCard = ({ w, cs }) => { const f = cs[0]; const names = [...new Set(cs.flatMap(c => c.roles.map(r => r.name)))]; return `<a class="scard" href="#work-${w.id}"><div class="poster" style="${posterStyle(f)}"><span class="pmark">${ico('play', 's16')}</span></div><div class="meta"><div class="tags"><span class="tag ${w.type === '영화' ? 'purple' : ''}">${w.type}</span><span class="tag">${w.genre}</span>${cs.some(c => c.official) ? '<span class="tag ok">공식 영상</span>' : ''}</div><p class="tit">${esc(w.title)}</p><p class="mic">${w.year} · ${esc(w.net)} · 장면 ${cs.length}개</p><p class="cap" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${names.length ? names.map(esc).join(' · ') : '등장인물 확인 중'}</p></div>${ico('chev', 's18')}</a>`; };
+const workCard = ({ w, cs }) => { const f = cs[0]; const names = [...new Set(cs.flatMap(c => c.roles.filter(r => !r.extra).map(r => r.name)))]; return `<a class="scard" href="#work-${w.id}"><div class="poster" style="${posterStyle(f)}"><span class="pmark">${ico('play', 's16')}</span></div><div class="meta"><div class="tags"><span class="tag ${w.type === '영화' ? 'purple' : ''}">${w.type}</span><span class="tag">${w.genre}</span>${cs.some(c => c.official) ? '<span class="tag ok">공식 영상</span>' : ''}</div><p class="tit">${esc(w.title)}</p><p class="mic">${w.year} · ${esc(w.net)} · 장면 ${cs.length}개</p><p class="cap" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${names.length ? names.map(esc).join(' · ') : '등장인물 확인 중'}</p></div>${ico('chev', 's18')}</a>`; };
 function drawResults() {
   const el = $('#results'); if (!el) return;
   const { list, n } = exWorks();
@@ -372,12 +372,12 @@ routes.scene = id => {
     if (tab === 'info') {
       tb.innerHTML = `<div class="stack" style="gap:16px"><p class="bm" style="color:var(--t2);font-weight:400">${esc(sc.logline)}</p>
         <h2 class="t3">이 장면의 등장인물</h2>
-        ${sc.roles.length ? `<div class="stack" style="gap:8px">${sc.roles.map(r => `<div class="card row" style="${rc(r.k)}"><span class="rav">${esc(r.name[0])}</span><div class="grow"><p class="bm" style="font-weight:700">${esc(r.name)}</p><p class="mic">${r.actor ? `배우 ${esc(r.actor)}` : r.desc ? esc(r.desc) : '배우 정보는 영상에서 확인'}</p></div></div>`).join('')}</div>`
+        ${sc.roles.length ? `<div class="stack" style="gap:8px">${sc.roles.map(r => `<div class="card row" style="${rc(r.k)}"><span class="rav">${esc(r.name[0])}</span><div class="grow"><p class="bm" style="font-weight:700">${esc(r.name)}</p><p class="mic">${r.actor ? `배우 ${esc(r.actor)}` : r.extra ? '연습용 상대역 · 영상 속 실제 인물은 확인되지 않았어요' : r.desc ? esc(r.desc) : '배우 정보는 영상에서 확인'}</p></div></div>`).join('')}</div>`
           : `<div class="notice">${ico('info', 's20')}<div>이 영상의 등장인물은 아직 확인되지 않아 배역을 등록하지 않았어요. 영상을 보고 자유롭게 연습할 수 있어요.</div></div>`}
         <div class="card"><dl class="kv"><dt>작품</dt><dd>${esc(sc.title)} (${sc.type}, ${sc.year})</dd><dt>방송·배급</dt><dd>${esc(sc.net)}</dd><dt>영상 출처</dt><dd>${esc(sc.channel)}${sc.official ? ' · 공식 채널' : ' · 개인 편집 채널'}</dd><dt>형식</dt><dd>${sc.long ? '하이라이트 클립' : 'YouTube Shorts'}</dd></dl></div>
         <a class="btn sm ghost" href="#work-${sc.work}">「${esc(sc.title)}」의 다른 장면 보기 (${clipsOf(sc.work).length})</a></div>`;
     } else if (tab === 'line' && sc.lines.length) {
-      tb.innerHTML = `<div class="stack" style="gap:6px"><p class="cap" style="margin-bottom:6px">${sc.yt ? '영상 제목에 인용되어 화자가 확인된 대사만 등록했어요. 나머지는 영상에서 확인해 주세요.' : '등록된 대본이에요.'} ${sel ? `내 배역 ${rpill(sc, sel)} 대사는 굵게 표시돼요.` : ''}</p>${sc.lines.map((l, i) => `<div class="line ${l.r === sel ? 'mine' : ''}" style="${rc(l.r)}"><span class="no">${String(i + 1).padStart(2, '0')}</span><div><p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, l.r))}<span class="dir">(${esc(l.d)})</span></p><p class="txt">${esc(l.t)}</p></div></div>`).join('')}</div>`;
+      tb.innerHTML = `<div class="stack" style="gap:6px"><p class="cap" style="margin-bottom:6px">${sc.yt ? 'SCENE MATE가 장면 상황에 맞춰 쓴 연습용 창작 대사예요. 실제 극중 대사가 아니니, 실제 대사는 영상에서 확인해 주세요.' : 'SCENE MATE 오리지널 창작 대본이에요.'} ${sel ? `내 배역 ${rpill(sc, sel)} 대사는 굵게 표시돼요.` : ''}</p>${sc.lines.map((l, i) => `<div class="line ${l.r === sel ? 'mine' : ''}" style="${rc(l.r)}"><span class="no">${String(i + 1).padStart(2, '0')}</span><div><p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, l.r))}<span class="dir">(${esc(l.d)})</span></p><p class="txt">${esc(l.t)}</p></div></div>`).join('')}</div>`;
     } else if (tab === 'line') {
       tb.innerHTML = `<div class="stack" style="gap:12px">${sc.quote ? `<div class="karaoke"><p class="mic">영상 제목에 인용된 대사</p><p class="big" style="color:var(--t1)">“${esc(sc.quote)}”</p><p class="mic">말한 인물과 앞뒤 대사는 영상에서 확인해 주세요.</p></div>` : ''}
         <div class="card row"><span style="color:var(--lav)">${ico('eye', 's20')}</span><div class="grow"><p class="bm" style="font-weight:700">${QUOTE_NONE}</p><p class="cap">SCENE MATE는 대본을 임의로 만들지 않아요. 영상을 재생해 실제 대사를 듣고 따라 해 보세요.</p></div></div>
@@ -385,7 +385,7 @@ routes.scene = id => {
       $('#playnow').onclick = () => { try { pl.p ? pl.p.playVideo() : toast('플레이어를 준비하고 있어요'); } catch { window.open(ytUrl(sc), '_blank'); } window.scrollTo({ top: 0, behavior: 'smooth' }); };
     } else {
       tb.innerHTML = sc.roles.length ? `<div class="stack" style="gap:12px"><p class="cap">이 장면에 실제로 등장하는 극중 인물 중에서 연기할 배역을 고르세요. 역할 색은 연습·촬영 화면에서도 같은 색으로 표시돼요.</p>
-        <div class="grid2">${sc.roles.map(r => `<button class="rcard ${sel === r.k ? 'on' : ''}" style="${rc(r.k)}" data-role="${r.k}" aria-pressed="${sel === r.k}"><span class="chk">${ico('check', 's16')}</span><span class="rav">${esc(r.name[0])}</span><span class="bm" style="font-weight:700">${esc(r.name)}</span><span class="cap">${r.actor ? esc(r.actor) : r.desc ? esc(r.desc) : '배우 정보 영상에서 확인'}</span>${sc.lines.length ? `<span class="mic">대사 ${sc.lines.filter(l => l.r === r.k).length}줄</span>` : ''}</button>`).join('')}</div>
+        <div class="grid2">${sc.roles.map(r => `<button class="rcard ${sel === r.k ? 'on' : ''}" style="${rc(r.k)}" data-role="${r.k}" aria-pressed="${sel === r.k}"><span class="chk">${ico('check', 's16')}</span><span class="rav">${esc(r.name[0])}</span><span class="bm" style="font-weight:700">${esc(r.name)}</span><span class="cap">${r.actor ? esc(r.actor) : r.extra ? '연습용 상대역' : r.desc ? esc(r.desc) : '배우 정보 영상에서 확인'}</span>${sc.lines.length ? `<span class="mic">대사 ${sc.lines.filter(l => l.r === r.k).length}줄</span>` : ''}</button>`).join('')}</div>
         ${sel ? `<div class="card"><p class="lbl" style="margin-bottom:8px">내 배역 ${rpill(sc, sel)}</p><p class="cap">상대역: ${sc.roles.filter(r => r.k !== sel).map(r => esc(r.name)).join(', ') || '없음 (혼자 연기하는 장면)'}</p>${sc.collab ? `<button class="btn sm ghost" id="recruit" style="margin-top:12px">${ico('userPlus', 's18')} 상대역을 협업으로 모집하기</button>` : ''}</div>` : ''}</div>`
         : `<div class="notice">${ico('info', 's20')}<div>등장인물이 확인되지 않은 영상이라 선택할 배역이 없어요. ‘배역 없이 연습하기’로 영상을 따라 연습할 수 있어요.</div></div>`;
       $$('[data-role]', tb).forEach(b => b.onclick = () => { sel = b.dataset.role; S.pick = { sceneId: id, role: sel }; save(); draw(); });
@@ -447,7 +447,7 @@ routes.practice = () => {
       <div><div class="between mic" style="margin-bottom:6px"><span>${esc(sc.title)} · ${esc(sc.scene)}</span><span id="ptime">00:00 / --:--</span></div><div class="pbar" id="pseek" role="progressbar" aria-label="영상 진행"><i id="pbar"></i></div></div>
       <div class="karaoke" style="${rc(me)}">
         <p class="rlabel"><i class="rdot"></i>${me ? `내 배역 · ${esc(rlabel(sc, me))}${ractor(sc, me) ? ` (${esc(ractor(sc, me))})` : ''}` : '배역 미지정 · 자유 연습'}</p>
-        ${sc.lines.length ? (me && sc.lines.some(l => l.r === me) ? `<p class="mic">등록된 대본 · 내 대사 ${sc.lines.filter(l => l.r === me).length}줄 (촬영 화면에서 상대역과 번갈아 진행돼요)</p><div class="stack" style="gap:2px;max-height:30dvh;overflow:auto">${sc.lines.map((l, i) => `<div class="line ${l.r === me ? 'mine' : ''}" style="${rc(l.r)};padding:8px"><span class="no">${String(i + 1).padStart(2, '0')}</span><div><p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, l.r))}${l.r === me ? ' (나)' : ''}<span class="dir">${esc(l.d)}</span></p><p class="txt">${esc(l.t)}</p></div></div>`).join('')}</div>` : `<p class="kstatus warn">선택한 배역에 연결된 대사가 없어요</p><p class="cap">이 장면에 등록된 대사는 다른 배역의 것이라 대신 표시하지 않아요.</p>`) : sc.quote ? `<p class="mic">영상 제목에 인용된 대사 (화자 미확인)</p><p class="big" id="kbig">${hl(sc.quote, 0)}</p>` : `<p class="big partner" style="color:var(--t1)">${QUOTE_NONE}</p><p class="cap">대사는 영상을 재생해 직접 듣고 따라 해 보세요. 대본은 임의로 만들지 않았어요.</p>`}
+        ${sc.lines.length ? (me && sc.lines.some(l => l.r === me) ? `<p class="mic">${sc.yt ? '연습용 창작 대사 (실제 극중 대사 아님)' : '오리지널 창작 대본'} · 내 대사 ${sc.lines.filter(l => l.r === me).length}줄 · 촬영 화면에서 상대역과 번갈아 진행돼요</p><div class="stack" style="gap:2px;max-height:30dvh;overflow:auto">${sc.lines.map((l, i) => `<div class="line ${l.r === me ? 'mine' : ''}" style="${rc(l.r)};padding:8px"><span class="no">${String(i + 1).padStart(2, '0')}</span><div><p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, l.r))}${l.r === me ? ' (나)' : ''}<span class="dir">${esc(l.d)}</span></p><p class="txt">${esc(l.t)}</p></div></div>`).join('')}</div>` : `<p class="kstatus warn">선택한 배역에 연결된 대사가 없어요</p><p class="cap">이 장면에 등록된 대사는 다른 배역의 것이라 대신 표시하지 않아요.</p>`) : sc.quote ? `<p class="mic">영상 제목에 인용된 대사 (화자 미확인)</p><p class="big" id="kbig">${hl(sc.quote, 0)}</p>` : `<p class="big partner" style="color:var(--t1)">${QUOTE_NONE}</p><p class="cap">대사는 영상을 재생해 직접 듣고 따라 해 보세요. 대본은 임의로 만들지 않았어요.</p>`}
         <p class="next">${partners.length ? `상대역 · ${partners.map(r => `<span style="color:var(--r${r.k})">${esc(r.name)}</span>`).join(', ')} — 영상 속 상대 연기에 맞춰 반응해 보세요` : '혼자 연기하는 장면이에요'}</p>
         ${sc.quote && !sc.lines.length ? `<button class="btn sm ghost" id="pvoice">${ico('mic', 's18')} 음성으로 따라 말하기</button>` : ''}
       </div>
@@ -744,10 +744,10 @@ function recordUI(sc, me, stream) {
     const l = lines[Math.min(st.idx, lines.length - 1)]; const mine = l.r === me;
     const nm = nextMyIdx(st.idx + 1);
     mk.style.cssText = rc(l.r);
-    const head = `<p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, l.r))}${mine ? ' · 내 대사' : ' · 상대역'} <span class="dir">${esc(l.d)}</span></p>`;
+    const head = `<p class="rlabel"><i class="rdot"></i>${esc(rlabel(sc, l.r))}${mine ? ' · 내 대사' : ' · 상대역'} <span class="dir">${esc(l.d || (sc.yt ? '연습용 대사' : ''))}</span></p>`;
     let status, body;
     if (!mine) {
-      status = `<p class="kstatus partner">${ico('wave', 's16')} 상대역 대사 진행 중 · 녹화 멈춤</p>`;
+      status = st.phase === 'ready' ? `<p class="kstatus">시작하면 상대역 대사부터 자막으로 진행돼요</p>` : `<p class="kstatus partner">${ico('wave', 's16')} 상대역 대사 진행 중 · 녹화 멈춤</p>`;
       body = `<p class="big partner-line">${hl(l.t, st.pUpto)}</p>`;
     } else {
       const s = st.phase;
