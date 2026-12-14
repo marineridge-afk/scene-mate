@@ -92,27 +92,54 @@ const ytUrl = sc => sc.long ? `https://www.youtube.com/watch?v=${sc.yt}` : `http
 const QUOTE_NONE = '영상에서 명대사 확인하기';
 const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const ago = t => { const m = (Date.now() - t) / 6e4; if (m < 1) return '방금'; if (m < 60) return `${Math.floor(m)}분 전`; if (m < 1440) return `${Math.floor(m / 60)}시간 전`; return `${Math.floor(m / 1440)}일 전`; };
+/* ---------- 계정 (이 브라우저의 로컬 계정) ----------
+ * 서버가 없는 정적 사이트라 계정은 이 브라우저 안에서만 구분된다. 모든 모집 글·테이크에 ownerId 를 기록하고,
+ * 화면과 주소(#post-id) 접근 모두 ownerId 로 걸러 다른 계정의 비공개 모집은 보이지 않게 한다. */
+const newUser = name => ({ id: 'u_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, profile: { name, bio: '' } });
+function ensureUser() {
+  if (!Array.isArray(S.users) || !S.users.length) { const u = newUser(S.profile.name); u.profile = { ...S.profile }; S.users = [u]; }
+  if (!S.users.some(u => u.id === S.userId)) S.userId = S.users[0].id;
+  S.fx = S.fx || {};
+}
+ensureUser();
+const curUser = () => S.users.find(u => u.id === S.userId);
+const userName = id => (S.users.find(u => u.id === id) || {}).name || '알 수 없는 계정';
+
 /* ---------- 내 모집 (collab recruit) model ----------
- * post v2: { v:2, id, sceneId, host, myRole, takes:{A:takeId,...}, mode:'recruit'|'self', draft, due, note, at, updated, composite }
- * - takes[k] 는 S.takes 의 테이크 id. 같은 계정이 여러 배역을 촬영할 수 있다.
- * - 상태는 저장하지 않고 배역별 촬영 결과로부터 계산한다 (모집 중 / 촬영 진행 중 / 협업 완료 / 임시 저장). */
-const migratePost = p => p && p.v === 2 ? p : ({ v: 2, id: p.id, sceneId: p.sceneId, host: p.host || S.profile.name, myRole: Object.keys(p.filled || {})[0] || null, takes: {}, mode: p.closed ? 'self' : 'recruit', draft: false, due: p.due || 3, note: p.note || '', at: p.at || Date.now(), updated: p.at || Date.now(), composite: null });
+ * post v3: { v:3, id, ownerId, sceneId, host, myRole, visibility:'private'|'public', draft, takes:{A:takeId}, fx:{A:{..}}, due, note, at, updated, composites:{cut,lr,tb} }
+ * - 'private'(나만 보기): 작성 계정의 내 모집에만 보이고 협업 피드·다른 계정에는 노출되지 않는다.
+ * - takes[k] 는 S.takes 의 테이크 id. 같은 계정이 모든 배역을 촬영할 수 있다.
+ * - 상태는 배역별 촬영 결과로 계산한다 (모집 중 / 촬영 진행 중 / 촬영 완료 / 임시 저장). */
+const migratePost = p => {
+  if (!p) return p;
+  if (p.v !== 2 && p.v !== 3) p = { v: 2, id: p.id, sceneId: p.sceneId, host: p.host || S.profile.name, myRole: Object.keys(p.filled || {})[0] || null, takes: {}, mode: p.closed ? 'self' : 'recruit', draft: false, due: p.due || 3, note: p.note || '', at: p.at || Date.now(), updated: p.at || Date.now(), composite: null };
+  if (p.v === 2) { p = { ...p, v: 3, ownerId: p.ownerId || S.userId, visibility: p.mode === 'self' ? 'private' : 'public', fx: p.fx || {}, composites: p.composites || (p.composite ? { cut: p.composite } : {}) }; delete p.mode; delete p.composite; }
+  return p;
+};
 S.myPosts = (S.myPosts || []).map(migratePost);
-const myPost = id => S.myPosts.find(p => p.id === id);
+S.takes = (S.takes || []).map(t => t.ownerId ? t : { ...t, ownerId: S.userId });
+const ownPosts = () => S.myPosts.filter(p => p.ownerId === S.userId);
+const ownTakes = () => S.takes.filter(t => t.ownerId === S.userId);
+const myPost = id => S.myPosts.find(p => p.id === id && p.ownerId === S.userId);
+const anyPost = id => S.myPosts.find(p => p.id === id);
 const takeById = id => S.takes.find(t => t.id === id);
 const roleTake = (p, k) => (p && p.takes && p.takes[k]) ? takeById(p.takes[k]) || null : null;
 const roleNeed = (sc, k) => (sc.lines || []).filter(l => l.r === k).length;
 const roleGot = (sc, t, k) => t ? new Set((t.segs || []).filter(x => x.lineIdx >= 0 && sc.lines[x.lineIdx] && sc.lines[x.lineIdx].r === k).map(x => x.lineIdx)).size : 0;
 const roleState = (p, sc, k) => { const t = roleTake(p, k); if (!t) return 'empty'; const need = roleNeed(sc, k); return !need || roleGot(sc, t, k) >= need ? 'done' : 'partial'; };
 const postRoleStates = p => { const sc = scene(p.sceneId); return sc ? sc.roles.map(r => ({ r, k: r.k, st: roleState(p, sc, r.k), t: roleTake(p, r.k), need: roleNeed(sc, r.k), got: roleGot(sc, roleTake(p, r.k), r.k) })) : []; };
-const myStatus = p => { const rs = postRoleStates(p); if (p.draft) return 'draft'; if (rs.length && rs.every(x => x.st === 'done')) return 'done'; if (p.mode === 'self' || rs.filter(x => x.st !== 'empty').length >= 2 || rs.some(x => x.st === 'partial')) return 'progress'; return 'recruit'; };
-const MST = { recruit: ['모집 중', 'pink'], progress: ['촬영 진행 중', 'purple'], done: ['협업 완료', 'ok'], draft: ['임시 저장', ''] };
-const recruitLabel = p => { const s = myStatus(p); return s === 'draft' ? '게시 전 · 이 기기에만 보관' : s === 'done' ? '모든 배역 촬영 완료 · 모집 종료' : p.mode === 'self' ? '모집 중지 · 나머지 배역 직접 촬영' : '상대역 모집 중'; };
+const myStatus = p => { const rs = postRoleStates(p); if (p.draft) return 'draft'; if (rs.length && rs.every(x => x.st === 'done')) return 'done'; if (p.visibility === 'public' && rs.filter(x => x.st !== 'empty').length < 2 && !rs.some(x => x.st === 'partial')) return 'recruit'; return 'progress'; };
+const MST = { recruit: ['모집 중', 'pink'], progress: ['촬영 진행 중', 'purple'], done: ['촬영 완료', 'ok'], draft: ['임시 저장', ''] };
+const VIS = { private: ['🔒 나만 보기', 'warn'], public: ['공개 모집', 'pink'] };
+const visTag = p => `<span class="tag ${VIS[p.visibility][1]}">${VIS[p.visibility][0]}</span>`;
+const recruitLabel = p => { const s = myStatus(p); return s === 'draft' ? '임시 저장 · 내 모집에서만 보여요' : s === 'done' ? '모든 배역 촬영 완료' : p.visibility === 'private' ? '비공개 · 다른 사용자에게 노출되지 않아요' : '공개 · 협업 피드에서 상대역을 모집 중이에요'; };
+const lastShot = p => Math.max(0, ...postRoleStates(p).filter(x => x.t).map(x => x.t.at));
 const nextRoleOf = p => { const rs = postRoleStates(p); return (rs.find(x => x.st === 'partial') || rs.find(x => x.st === 'empty') || {}).k || null; };
 const takesSig = p => JSON.stringify(Object.keys(p.takes || {}).sort().map(k => [k, p.takes[k], (roleTake(p, k) || {}).segs?.length || 0]));
 const dstr = t => { const d = new Date(t); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
-const mineView = p => { const rs = postRoleStates(p); const filled = {}; rs.filter(x => x.st === 'done').forEach(x => { filled[x.k] = '나'; }); return { ...p, mine: true, filled, open: rs.filter(x => x.st !== 'done').map(x => x.k), closed: myStatus(p) === 'done' }; };
-const allPosts = () => [...S.myPosts.map(mineView), ...D.posts].filter(p => scene(p.sceneId));
+const postView = p => { const mine = p.ownerId === S.userId; const rs = postRoleStates(p); const filled = {}; rs.filter(x => x.st === 'done').forEach(x => { filled[x.k] = mine ? '나' : p.host; }); return { ...p, mine, host: mine ? p.host : userName(p.ownerId), filled, open: rs.filter(x => x.st !== 'done').map(x => x.k), closed: myStatus(p) === 'done', due: p.due || 7 }; };
+// 다른 계정의 글은 '공개'이고 임시 저장이 아닌 것만 포함한다
+const allPosts = () => [...S.myPosts.filter(p => p.ownerId === S.userId || (p.visibility === 'public' && !p.draft)).map(postView), ...D.posts].filter(p => scene(p.sceneId));
 /* thumbnail (JPEG data URL) from a recorded blob, kept small for localStorage */
 function grabThumb(blob) {
   return new Promise(res => {
@@ -573,7 +600,10 @@ const GEST_INFO = [
   { k: 'Open_Palm', e: '✋', n: '손바닥', a: '시작 · 재개' },
   { k: 'Closed_Fist', e: '✊', n: '주먹', a: '일시정지' },
   { k: 'Victory', e: '✌️', n: '브이', a: '다시 촬영' },
-  { k: 'Thumb_Up', e: '👍', n: '엄지', a: '완료 · 저장' }
+  { k: 'Thumb_Up', e: '👍', n: '엄지', a: '완료 · 저장' },
+  { k: 'Pointing_Up', e: '☝️', n: '검지 올리기', a: '촬영 전 · 필터 설정' },
+  { k: 'Pinch', e: '🤏', n: '핀치 들어 올리기', a: '촬영 전 · 목소리 설정' },
+  { k: 'OK', e: '👌', n: 'OK', a: '설정 확정' }
 ];
 const GNAME = Object.fromEntries(GEST_INFO.map(g => [g.k, g]));
 
@@ -592,6 +622,15 @@ function loadGesture() {
   gestureP.catch(() => { gestureP = null; });
   return gestureP;
 }
+
+/* ---------- 배역별 표현 설정 (필터 · 목소리) ---------- */
+const FX_DEFAULT = { filter: 'orig', strength: 0.8, pitch: 0 };
+const fxKey = (sc, k) => `${sc.id}:${k || '-'}`;
+const loadFx = (sc, k, post) => { S.fx = S.fx || {}; const t = post && roleTake(post, k); return { ...FX_DEFAULT, ...(t && t.fx || {}), ...(S.fx[fxKey(sc, k)] || {}) }; };
+const fxName = k => (window.SM_FX && SM_FX.FMAP[k] || {}).n || '원본';
+const pitchLabel = v => v === 0 ? '0' : (v > 0 ? `+${v}` : `${v}`);
+const PITCH_DESC = v => v >= 6 ? '매우 높은 목소리' : v >= 4 ? '높은 목소리' : v >= 1 ? '조금 높은 목소리' : v === 0 ? '원래 목소리' : v >= -3 ? '조금 낮은 목소리' : v >= -5 ? '낮은 목소리' : '매우 낮은 목소리';
+const fxSummary = fx => `필터 ${fxName(fx.filter)}${fx.filter !== 'orig' ? ` ${Math.round(fx.strength * 100)}%` : ''} · 목소리 ${pitchLabel(fx.pitch)}`;
 
 /* ---------- CAMERA / RECORD ---------- */
 async function camera(sc, me) {
@@ -661,7 +700,9 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
   const pURL = {}; Object.entries(ctx.partner).forEach(([i, x]) => { pURL[i] = URL.createObjectURL(x.blob); });
   const fullURL = ctx.partnerFull[0] ? URL.createObjectURL(ctx.partnerFull[0].blob) : null;
   const hasPartnerVid = Object.keys(pURL).length > 0 || !!fullURL;
-  const st = { pVid: false, pEnded: false, phase: 'ready', idx: 0, resumeTo: null, elapsed: 0, lastTick: 0, segs: [], cur: null, upto: 0, pUpto: 0, pT0: 0, pDur: 0, pElapsed: 0, pRaf: 0, srFrom: 0, gesture: null, gStart: 0, gLastSeen: 0, cooldown: 0, gStatus: S.settings.gesture ? 'load' : 'off-user', raf: 0, cdT: 0, timerT: 0, alive: true, srOK: !!SR && S.settings.karaoke, srErr: '' };
+  const FX = window.SM_FX;
+  const fx = loadFx(sc, me, ctx.post);
+  const st = { mode: 'main', pipe: null, fx, draft: null, vstate: 'idle', testBuf: null, pVid: false, pEnded: false, phase: 'ready', idx: 0, resumeTo: null, elapsed: 0, lastTick: 0, segs: [], cur: null, upto: 0, pUpto: 0, pT0: 0, pDur: 0, pElapsed: 0, pRaf: 0, srFrom: 0, gesture: null, gStart: 0, gLastSeen: 0, cooldown: 0, gStatus: S.settings.gesture ? 'load' : 'off-user', raf: 0, cdT: 0, timerT: 0, alive: true, srOK: !!SR && S.settings.karaoke, srErr: '' };
   st.segs = ctx.own.map(x => ({ blob: x.blob, lineIdx: x.lineIdx, dur: x.dur || 0 }));
   st.elapsed = st.segs.reduce((a, x) => a + x.dur, 0);
   const hadSeg = i => st.segs.some(x => x.lineIdx === i);
@@ -669,6 +710,8 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
   const startIdx = () => { if (!st.segs.length) return 0; let i = lines.findIndex((l, j) => l.r === me && !hadSeg(j)); if (i < 0) return 0; while (i > 0 && lines[i - 1].r !== me) i--; return i; };
   view.innerHTML = `<div class="cam" id="cam">
     <video class="live" id="vid" playsinline muted autoplay></video><div class="camshade"></div>
+    <div class="fxbar" id="fxbar"></div>
+    <div class="xpanel" id="xp" hidden></div>
     <div class="ctop"><span class="pill" id="cstate"></span><span class="gstat" id="gstat"></span>${rpill(sc, me, ` <span class="muted" id="ccount"></span>`)}${ctx.post ? `<span class="pill" style="background:rgba(155,107,255,.28)">${ico('users', 's16')}내 모집${hasPartnerVid ? ' · 상대역 연결' : ''}</span>` : ''}</div>
     <div class="pip" id="pip" hidden style="${rc(me)}"><video id="pipv" playsinline></video><span class="pipl" id="pipl"></span></div>
     <div class="gest" id="gest" aria-live="polite"></div>
@@ -683,6 +726,14 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
       </div>
     </div></div>`;
   const vid = $('#vid'); vid.srcObject = stream; vid.play().catch(() => {});
+  /* 필터·피치가 적용된 녹화용 스트림: 화면 미리보기와 저장 영상이 같은 캔버스에서 나온다 */
+  FX && FX.createPipe(stream, vid, fx).then(pipe => {
+    if (!st.alive) { pipe.destroy(); return; }
+    st.pipe = pipe;
+    if (pipe.glOK) { vid.insertAdjacentElement('afterend', pipe.canvas); vid.classList.add('srcvid'); }
+    drawAll();
+  }).catch(e => { console.warn(e); st.pipeFail = true; drawAll(); });
+  const recSrc = () => st.pipe ? st.pipe.recStream : stream;
   const mime = pickMime();
   const myLineAt = i => lines[i] && lines[i].r === me;
   const nextMyIdx = from => { for (let i = from; i < lines.length; i++) if (lines[i].r === me) return i; return -1; };
@@ -706,8 +757,8 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
   /* ----- segment recorder ----- */
   const segStart = () => {
     if (!window.MediaRecorder) { toast('이 브라우저는 녹화를 지원하지 않아요'); return false; }
-    let r; try { r = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); } catch { try { r = new MediaRecorder(stream); } catch { recFail(); return false; } }
-    const seg = { r, chunks: [], lineIdx: scripted ? st.idx : -1, dur: 0, keep: true };
+    let r; try { r = mime ? new MediaRecorder(recSrc(), { mimeType: mime }) : new MediaRecorder(recSrc()); } catch { try { r = new MediaRecorder(recSrc()); } catch { recFail(); return false; } }
+    const seg = { r, chunks: [], lineIdx: scripted ? st.idx : -1, dur: 0, keep: true, t0: st.elapsed };
     r.ondataavailable = e => { if (e.data && e.data.size) seg.chunks.push(e.data); };
     r.onerror = () => recFail();
     try { r.start(1000); } catch { recFail(); return false; }
@@ -719,7 +770,7 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
     const seg = st.cur; st.cur = null; if (!seg) return res(null);
     tick();
     if (!keep) { st.elapsed -= seg.dur; seg.r.ondataavailable = null; try { seg.r.stop(); } catch {} return res(null); }
-    seg.r.onstop = () => { const blob = new Blob(seg.chunks, { type: seg.r.mimeType || mime || 'video/webm' }); if (blob.size) { st.segs = st.segs.filter(s => s.lineIdx !== seg.lineIdx || seg.lineIdx < 0); st.segs.push({ blob, lineIdx: seg.lineIdx, dur: seg.dur }); } res(blob); };
+    seg.r.onstop = () => { const blob = new Blob(seg.chunks, { type: seg.r.mimeType || mime || 'video/webm' }); if (blob.size) { st.segs = st.segs.filter(s => s.lineIdx !== seg.lineIdx || seg.lineIdx < 0); st.segs.push({ blob, lineIdx: seg.lineIdx, dur: seg.dur, t0: seg.t0 }); } res(blob); };
     try { seg.r.stop(); } catch { res(null); }
   });
   const recFail = () => { st.cur = null; st.phase = scripted ? 'await' : 'ready'; drawAll(); gestOverlay(`<div class="notice err" style="text-align:left">${ico('alert', 's20')}<div><b>녹화에 실패했어요.</b><br>다시 시도하거나, 다른 앱이 카메라를 쓰고 있지 않은지 확인해 주세요.</div></div>`); };
@@ -797,10 +848,12 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
     cancelAnimationFrame(st.pRaf); srStop();
     if (!st.cur && !st.segs.length) { toast('아직 녹화된 대사가 없어요. 내 대사를 먼저 촬영해 주세요.'); return; }
     st.phase = 'stopping'; drawAll(); gestOverlay('<p class="t3">영상을 정리하고 있어요…</p>');
-    segClose(true).then(() => { const segs = st.segs.slice().sort((a, b) => a.lineIdx - b.lineIdx); stopAll(); if (!segs.length) { toast('녹화된 영상이 없어요. 다시 촬영해 주세요.'); go('shoot'); return; } review(sc, me, segs, ctx.post ? ctx.post.id : null); });
+    segClose(true).then(() => { const segs = st.segs.slice().sort((a, b) => a.lineIdx - b.lineIdx); stopAll(); if (!segs.length) { toast('녹화된 영상이 없어요. 다시 촬영해 주세요.'); go('shoot'); return; } review(sc, me, segs, ctx.post ? ctx.post.id : null, { ...st.fx }); });
   };
   const mainAction = () => {
     const p = st.phase;
+    if (st.mode !== 'main') return;
+    if (p === 'ready' && !st.pipe && !st.pipeFail) { toast('카메라 효과를 준비하고 있어요'); return; }
     if (p === 'ready') { if (scripted) { st.idx = startIdx(); if (st.idx > 0) toast('이미 촬영한 대사는 그대로 두고 이어서 촬영해요'); runLine(); if (st.phase === 'await') recordMyLine(); } else countdown('촬영을 시작해요', () => { if (segStart()) { st.phase = 'rec'; drawAll(); } }); }
     else if (p === 'await') recordMyLine();
     else if (p === 'rec' || p === 'partner') pauseAny();
@@ -811,11 +864,11 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
   /* ----- rendering ----- */
   const gestOverlay = html => { const g = $('#gest'); if (g) g.innerHTML = html; };
   const ALLOWED = () => ({
-    ready: ['Open_Palm'], await: ['Open_Palm', 'Thumb_Up'], rec: ['Closed_Fist', 'Victory', 'Thumb_Up'],
+    ready: ['Open_Palm', 'Pointing_Up', 'Pinch'], await: ['Open_Palm', 'Thumb_Up'], rec: ['Closed_Fist', 'Victory', 'Thumb_Up'],
     linedone: ['Open_Palm', 'Victory', 'Thumb_Up'], partner: ['Closed_Fist', 'Thumb_Up'],
     paused: st.resumeTo === 'rec' ? ['Open_Palm', 'Victory', 'Thumb_Up'] : ['Open_Palm', 'Thumb_Up'], end: scripted ? ['Thumb_Up', 'Victory'] : ['Thumb_Up']
   }[st.phase] || []);
-  const GLABEL = { ready: { Open_Palm: '시작' }, await: { Open_Palm: '녹화 재개', Thumb_Up: '촬영 완료' }, rec: { Closed_Fist: '일시정지', Victory: '현재 대사 다시', Thumb_Up: '촬영 완료' }, linedone: { Open_Palm: '다음 대사로', Victory: '현재 대사 다시', Thumb_Up: '전체 완료' }, partner: { Closed_Fist: '일시정지', Thumb_Up: '촬영 완료' }, paused: { Open_Palm: '재개', Victory: '현재 대사 다시', Thumb_Up: '촬영 완료' }, end: { Thumb_Up: '결과 확인', Victory: '마지막 대사 다시' } };
+  const GLABEL = { ready: { Open_Palm: '촬영 시작', Pointing_Up: '필터 설정', Pinch: '목소리 설정' }, await: { Open_Palm: '녹화 재개', Thumb_Up: '촬영 완료' }, rec: { Closed_Fist: '일시정지', Victory: '현재 대사 다시', Thumb_Up: '촬영 완료' }, linedone: { Open_Palm: '다음 대사로', Victory: '현재 대사 다시', Thumb_Up: '전체 완료' }, partner: { Closed_Fist: '일시정지', Thumb_Up: '촬영 완료' }, paused: { Open_Palm: '재개', Victory: '현재 대사 다시', Thumb_Up: '촬영 완료' }, end: { Thumb_Up: '결과 확인', Victory: '마지막 대사 다시' } };
   const drawTop = () => {
     const p = st.phase;
     $('#cstate').innerHTML = p === 'rec' ? `<i class="live blink"></i>REC ${fmt(st.elapsed)}` : p === 'paused' ? `<i class="live" style="background:var(--warn)"></i>일시정지 ${fmt(st.elapsed)}` : p === 'countdown' ? `<i class="live" style="background:var(--pink)"></i>곧 녹화 시작` : p === 'partner' ? `<i class="live" style="background:var(--lav)"></i>상대역 대사 진행 중 · 녹화 멈춤` : p === 'linedone' ? `<i class="live" style="background:var(--ok)"></i>대사 인식 완료 · 일시정지` : p === 'end' ? `<i class="live" style="background:var(--ok)"></i>장면 끝 · ${fmt(st.elapsed)}` : p === 'await' ? `<i class="live" style="background:var(--t3)"></i>내 차례 · 녹화 대기` : `<i class="live" style="background:var(--t3)"></i>촬영 대기`;
@@ -870,12 +923,193 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
   };
   const idleHint = () => {
     const p = st.phase;
-    if (p === 'ready') gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">준비되면 ✋ 손바닥을 보여 주세요</p><p class="cap" style="color:#ddd;text-shadow:0 1px 8px #000">${scripted ? `${esc(rlabel(sc, me))} 역 · 내 대사 ${myCount}개` : '또는 아래 ‘촬영 시작’ 버튼'}</p>`);
+    if (st.mode !== 'main') { gestOverlay(''); return; }
+    if (p === 'ready') gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">준비되면 ✋ 손바닥을 보여 주세요</p><p class="cap" style="color:#ddd;text-shadow:0 1px 8px #000">☝️ 검지 올리기 · 필터 설정 &nbsp; 🤏 핀치 들어 올리기 · 목소리 설정</p>`);
     else if (p === 'linedone') gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">이 대사, 어떻게 할까요?</p><p class="cap" style="color:#ddd;text-shadow:0 1px 8px #000">✌️ 현재 대사 다시 · ✋ 계속 진행 · 👍 전체 완료</p>`);
     else if (p === 'paused') gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">일시정지됨</p>`);
     else gestOverlay('');
   };
-  const drawAll = () => { drawTop(); drawK(); drawBtns(); idleHint(); };
+  /* 촬영 준비 요약 (ready 단계에서만) */
+  const drawFx = () => {
+    const bar = $('#fxbar'); if (!bar) return;
+    if (st.phase !== 'ready' || st.mode !== 'main') { bar.hidden = true; return; }
+    bar.hidden = false;
+    const camOK = stream.getVideoTracks().some(t => t.readyState === 'live'), micOK = stream.getAudioTracks().some(t => t.readyState === 'live');
+    const gs = st.gStatus === 'on' ? '인식 가능' : st.gStatus === 'load' ? '준비 중' : st.gStatus === 'off-user' ? '꺼짐 · 버튼 사용' : '사용 불가 · 버튼 사용';
+    const row = (k, v, ok = true) => `<span class="fxi ${ok ? '' : 'warn'}"><b>${k}</b>${v}</span>`;
+    bar.innerHTML = `<div class="fxgrid">${row('현재 배역', `${esc(me || '-')} · ${esc(rlabel(sc, me))}`)}${row('필터', `${fxName(st.fx.filter)}${st.fx.filter !== 'orig' ? ` ${Math.round(st.fx.strength * 100)}%` : ''}`, !!(st.pipe && st.pipe.glOK) || st.fx.filter === 'orig')}${row('목소리', pitchLabel(st.fx.pitch), !!(st.pipe && st.pipe.pitchOK) || st.fx.pitch === 0)}${row('카메라', camOK ? (st.pipe ? '준비 완료' : '효과 준비 중') : '연결 안 됨', camOK)}${row('마이크', micOK ? '준비 완료' : '연결 안 됨', micOK)}${row('제스처', gs, st.gStatus === 'on')}</div>
+      <div class="row" style="gap:6px"><button class="fxchip" id="fxopen-f">☝️ 필터</button><button class="fxchip" id="fxopen-v">🤏 목소리</button></div>
+      ${st.pipe && !st.pipe.glOK ? '<p class="mic" style="color:var(--warn)">이 기기에서는 WebGL을 쓸 수 없어 필터 없이 촬영돼요.</p>' : ''}${st.pipe && !st.pipe.pitchOK ? '<p class="mic" style="color:var(--warn)">이 브라우저에서는 목소리 변환을 쓸 수 없어 원래 목소리로 촬영돼요.</p>' : ''}`;
+    $('#fxopen-f').onclick = () => openPanel('filter');
+    $('#fxopen-v').onclick = () => openPanel('voice');
+  };
+  const drawAll = () => { drawTop(); drawK(); drawBtns(); idleHint(); drawFx(); $('#cam').classList.toggle('xmode', st.mode !== 'main'); };
+
+  /* ----- 표현 설정 패널 (필터 / 목소리) : 대본 촬영 전(ready)에만 열린다 ----- */
+  const TEST_LINE = '너한테 꼭 하고 싶은 말이 있어.';
+  const xp = $('#xp');
+  let vRaf = 0, testRec = null, playSrc = null, playNode = null, playAn = null;
+  const setGs = (t, cls = '') => { const g = $('#xgs'); if (g) { g.className = 'xp-gs ' + cls; g.innerHTML = t; } };
+  const xRing = p => { const r = $('#xring'); if (!r) return; if (p == null) { r.innerHTML = ''; return; } const C = 2 * Math.PI * 26; r.innerHTML = `<svg viewBox="0 0 60 60" width="60" height="60"><circle cx="30" cy="30" r="26" stroke="rgba(255,255,255,.2)" stroke-width="4" fill="none"/><circle cx="30" cy="30" r="26" stroke="#F348A0" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}" transform="rotate(-90 30 30)"/><text x="30" y="37" text-anchor="middle" font-size="22">👌</text></svg>`; };
+  const stopPlay = () => { try { playSrc && playSrc.stop(); } catch {} playSrc = null; try { playNode && playNode.disconnect(); } catch {} playNode = null; };
+  const openPanel = tab => {
+    if (st.phase !== 'ready') { toast('표현 설정은 대본 촬영을 시작하기 전에만 바꿀 수 있어요'); return; }
+    if (st.mode === 'main') st.draft = { ...st.fx };
+    st.mode = tab; st.ax = null; st.ok = null; st.y0 = null; st.ys = null; st.gesture = null;
+    if (st.pipe) st.pipe.set(st.draft);
+    drawPanel(); drawAll();
+    st.pipe && st.pipe.beep(1040, 70);
+  };
+  const closePanel = apply => {
+    if (st.mode === 'main') return;
+    const kind = st.mode;
+    stopPlay(); if (testRec && testRec.state === 'recording') { testRec.onstop = null; testRec.stop(); } testRec = null; cancelAnimationFrame(vRaf);
+    if (apply) {
+      st.fx = { ...st.draft }; S.fx = S.fx || {}; S.fx[fxKey(sc, me)] = { ...st.fx }; save();
+      try { navigator.vibrate && navigator.vibrate([30, 40, 30]); } catch {} st.pipe && st.pipe.beep(1320, 120);
+      toast(kind === 'filter' ? '필터가 적용되었어요.' : '목소리 설정이 완료되었어요.');
+    }
+    if (st.pipe) { st.pipe.set(st.fx); st.pipe.thumbTargets = null; }
+    st.mode = 'main'; st.draft = null; st.vstate = st.testBuf ? 'done' : 'idle'; st.cooldown = performance.now() + 1500;
+    xp.hidden = true; xp.innerHTML = ''; drawAll();
+  };
+  const panelTop = () => `<div class="xp-top"><button class="icbtn" data-xclose aria-label="닫기">${ico('close', 's20')}</button><div class="xp-title">${rpill(sc, me)}<span class="mic">표현 설정</span></div><button class="icbtn" data-xhelp aria-label="도움말">?</button></div>`;
+  const panelTabs = () => `<div class="xp-tabs" role="tablist"><button class="${st.mode === 'filter' ? 'on' : ''}" data-xtab="filter">필터</button><button class="${st.mode === 'voice' ? 'on' : ''}" data-xtab="voice">목소리</button><button disabled title="이번 버전에서는 지원하지 않아요">속도 · 준비 중</button></div>`;
+  const drawPanel = () => {
+    xp.hidden = false;
+    const d = st.draft;
+    if (st.mode === 'filter') {
+      xp.innerHTML = `${panelTop()}
+        <div class="xp-mid"><span class="xp-gs" id="xgs"></span><div id="xring"></div><p class="xp-big" id="xfname">${fxName(d.filter)}</p>
+          <p class="xp-guide">검지를 좌우로 움직여 필터를 변경하세요.<br>마음에 드는 필터를 찾았다면 OK 제스처를 취해 주세요.</p><div class="xp-help" id="xhelp" hidden>☝️ 검지만 편 채 오른쪽으로 움직이면 다음 필터, 왼쪽이면 이전 필터예요. 👌 엄지·검지로 원을 만들고 나머지 손가락을 편 채 1초 유지하면 확정돼요. 화면을 직접 눌러도 돼요.</div></div>
+        <div class="xp-bot">${panelTabs()}
+          <div class="fthumbs">${FX.FILTERS.map(f => `<button class="fth ${d.filter === f.k ? 'on' : ''}" data-f="${f.k}"><canvas width="72" height="72"></canvas><span>${f.n}</span></button>`).join('')}</div>
+          <label class="xp-slider"><span class="mic">강도</span><input type="range" min="0" max="100" step="5" id="xstr" value="${Math.round(d.strength * 100)}" ${d.filter === 'orig' ? 'disabled' : ''}><b id="xstrv">${Math.round(d.strength * 100)}%</b></label>
+          <button class="btn" id="xapply">${ico('check', 's20')} 이 역할에 적용</button></div>`;
+      if (st.pipe) st.pipe.thumbTargets = $$('.fth canvas', xp);
+      $$('[data-f]', xp).forEach(b => b.onclick = () => setFilter(b.dataset.f));
+      $('#xstr').oninput = e => { d.strength = +e.target.value / 100; $('#xstrv').textContent = e.target.value + '%'; st.pipe && st.pipe.set({ strength: d.strength }); };
+      setGs(st.gStatus === 'on' ? '☝️ 검지를 펴서 보여 주세요' : '제스처 대신 필터를 눌러 고를 수 있어요', 'idle');
+    } else {
+      if (st.pipe) st.pipe.thumbTargets = null;
+      xp.innerHTML = `${panelTop()}
+        <div class="xp-mid voice"><span class="xp-gs" id="xgs"></span>
+          <div class="vbig"><div class="vscale" id="vscale">${[6, 4, 2, 0, -2, -4, -6].map(v => `<span style="top:${(6 - v) / 12 * 100}%">${pitchLabel(v)}</span>`).join('')}<i id="vmark"></i></div>
+            <div><p class="vnum" id="vnum"></p><p class="vdesc" id="vdesc"></p><p class="mic">반음 단위 · -6 ~ +6</p></div><div id="xring"></div></div>
+          <canvas class="vwave" id="vwave" width="600" height="90"></canvas>
+          <p class="xp-guide">엄지와 검지를 맞댄 채 위아래로 움직여 주세요.<br>위로 올리면 높게, 아래로 내리면 낮게 설정돼요.</p><div class="xp-help" id="xhelp" hidden>🤏 엄지와 검지를 맞대고 나머지 손가락은 접은 채 손을 위아래로 움직이세요. 손을 떼면 값이 그대로 유지돼요. 👌 원을 만들고 나머지 손가락을 편 채 손을 고정해 1초 유지하면 확정돼요. 스피커 소리가 다시 마이크로 들어가지 않도록 테스트 녹음 중에는 재생하지 않아요.</div></div>
+        <div class="xp-bot">${panelTabs()}
+          <div class="vtest"><p class="mic">테스트 대사를 통해 변경된 목소리를 확인해 보세요.</p><p class="vline">“${TEST_LINE}”</p><p class="vst" id="vst"></p>
+            <div class="row" style="gap:6px"><button class="btn sm" id="vrec">${ico('mic', 's18')} 테스트 대사로 들어보기</button></div>
+            <div class="row" style="gap:6px"><button class="btn sm ghost" id="vorig">원래 목소리 듣기</button><button class="btn sm ghost" id="vmod">변경된 목소리 듣기</button></div></div>
+          <div class="row" style="gap:6px"><button class="icbtn" id="vminus" aria-label="한 단계 낮게">−</button><input type="range" min="-6" max="6" step="1" id="vrange" class="grow" value="${d.pitch}" aria-label="목소리 높낮이"><button class="icbtn" id="vplus" aria-label="한 단계 높게">+</button></div>
+          <div class="row" style="gap:6px"><button class="btn sm outline" id="vreset">원래 목소리로 초기화</button><button class="btn sm" id="xapply">${ico('check', 's18')} 이 목소리로 적용</button></div></div>`;
+      $('#vrange').oninput = e => setPitch(+e.target.value);
+      $('#vminus').onclick = () => setPitch(d.pitch - 1); $('#vplus').onclick = () => setPitch(d.pitch + 1);
+      $('#vreset').onclick = () => setPitch(0);
+      $('#vrec').onclick = recordTest; $('#vorig').onclick = () => playTest(false); $('#vmod').onclick = () => playTest(true);
+      drawVoice(); drawVst(); waveLoop();
+      setGs(st.gStatus === 'on' ? '🤏 엄지와 검지를 맞대 주세요' : '제스처 대신 슬라이더로 조절할 수 있어요', 'idle');
+      if (st.pipe && !st.pipe.pitchOK) setGs('이 브라우저는 목소리 변환을 지원하지 않아요', 'fail');
+    }
+    $('[data-xclose]', xp).onclick = () => closePanel(false);
+    $('[data-xhelp]', xp).onclick = () => { const h = $('#xhelp'); h.hidden = !h.hidden; };
+    $('#xapply', xp).onclick = () => closePanel(true);
+    $$('[data-xtab]', xp).forEach(b => b.onclick = () => { if (b.dataset.xtab !== st.mode) { stopPlay(); cancelAnimationFrame(vRaf); st.mode = b.dataset.xtab; st.ax = null; st.ok = null; st.y0 = null; drawPanel(); } });
+  };
+  const setFilter = k => {
+    const d = st.draft; d.filter = k; st.pipe && st.pipe.set({ filter: k });
+    $$('.fth', xp).forEach(b => b.classList.toggle('on', b.dataset.f === k));
+    const n = $('#xfname'); if (n) { n.textContent = fxName(k); n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop'); }
+    const r = $('#xstr'); if (r) r.disabled = k === 'orig';
+    $('.fth.on', xp)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  };
+  const stepFilter = dir => { const L = FX.FILTERS; const i = L.findIndex(f => f.k === st.draft.filter); const j = Math.max(0, Math.min(L.length - 1, i + dir)); if (j !== i) { setFilter(L[j].k); st.pipe && st.pipe.beep(dir > 0 ? 990 : 760, 50); } else toast(dir > 0 ? '마지막 필터예요' : '첫 번째 필터예요'); };
+  const drawVoice = () => {
+    const v = st.draft.pitch; const n = $('#vnum'); if (!n) return;
+    n.textContent = pitchLabel(v); $('#vdesc').textContent = PITCH_DESC(v);
+    $('#vmark').style.top = `${(6 - v) / 12 * 100}%`; $('#vrange').value = v;
+  };
+  const setPitch = v => {
+    v = Math.max(-6, Math.min(6, Math.round(v))); if (v === st.draft.pitch) { drawVoice(); return; }
+    st.draft.pitch = v; st.pipe && st.pipe.set({ pitch: v }); if (playNode && playNode.setSemi) playNode.setSemi(v);
+    drawVoice(); st.pipe && st.pipe.beep(600 * Math.pow(2, v / 12), 40);
+  };
+  const VST = { idle: ['mic', '녹음 대기 · 버튼을 누르고 대사를 말해 주세요', ''], rec: ['mic', '녹음 중 · 대사를 말해 주세요', 'rec'], proc: ['wave', '음성 처리 중…', ''], 'play-orig': ['wave', '원래 목소리 재생 중', 'play'], 'play-mod': ['wave', '변경된 목소리 재생 중', 'play'], done: ['check', '재생 완료 · 높낮이를 바꾸면 같은 녹음으로 다시 들을 수 있어요', 'ok'] };
+  const drawVst = (extra = '') => { const e = $('#vst'); if (!e) return; const [ic, t, c] = VST[st.vstate]; e.className = 'vst ' + c; e.innerHTML = `${ico(ic, 's16')} ${t}${extra}`;
+    const busy = st.vstate === 'rec' || st.vstate === 'proc'; ['vorig', 'vmod'].forEach(id => { const b = $('#' + id); if (b) b.disabled = !st.testBuf || busy; }); const r = $('#vrec'); if (r) { r.disabled = busy; r.innerHTML = `${ico('mic', 's18')} ${st.testBuf ? '다시 녹음하기' : '테스트 대사로 들어보기'}`; } };
+  const recordTest = () => {
+    if (!st.pipe || !st.pipe.rawAudio) { toast('마이크를 사용할 수 없어요'); return; }
+    stopPlay();
+    let r; try { r = new MediaRecorder(new MediaStream([st.pipe.rawAudio])); } catch { toast('이 브라우저는 음성 녹음을 지원하지 않아요'); return; }
+    const ch = []; r.ondataavailable = e => { if (e.data.size) ch.push(e.data); };
+    testRec = r; st.vstate = 'rec'; let left = 4; drawVst(` · ${left}초`);
+    const tick = setInterval(() => { left--; if (st.vstate === 'rec') drawVst(` · ${Math.max(0, left)}초`); }, 1000);
+    r.onstop = async () => {
+      clearInterval(tick); if (testRec !== r) return; testRec = null; st.vstate = 'proc'; drawVst();
+      try { const buf = await new Blob(ch, { type: r.mimeType }).arrayBuffer(); st.testBuf = await st.pipe.ac.decodeAudioData(buf); st.vstate = 'done'; playTest(true); }
+      catch (e) { console.warn(e); st.vstate = 'idle'; drawVst(' · 녹음을 처리하지 못했어요. 다시 시도해 주세요.'); }
+    };
+    r.start(); setTimeout(() => { if (r.state === 'recording') r.stop(); }, 4000);
+  };
+  const playTest = async mod => {
+    if (!st.testBuf || st.vstate === 'rec' || st.vstate === 'proc') return;
+    stopPlay(); const ac = st.pipe.ac; try { await ac.resume(); } catch {}
+    const src = ac.createBufferSource(); src.buffer = st.testBuf;
+    playAn = ac.createAnalyser(); playAn.fftSize = 1024;
+    if (mod) { playNode = await FX.pitchNode(ac, st.draft.pitch); src.connect(playNode); playNode.connect(playAn); } else src.connect(playAn);
+    playAn.connect(ac.destination);
+    playSrc = src; st.vstate = mod ? 'play-mod' : 'play-orig'; drawVst();
+    src.onended = () => { if (playSrc !== src) return; playSrc = null; st.vstate = 'done'; drawVst(); };
+    src.start();
+  };
+  const waveLoop = () => {
+    const c = $('#vwave'); if (!c) return; const g = c.getContext('2d'); const W = c.width, H = c.height; const arr = new Uint8Array(512);
+    const f = () => {
+      if (!c.isConnected || st.mode !== 'voice') return;
+      g.clearRect(0, 0, W, H);
+      const an = (st.vstate === 'play-orig' || st.vstate === 'play-mod') ? playAn : st.pipe && st.pipe.analyser;
+      const col = st.vstate === 'rec' ? '#FF4D5E' : st.vstate.startsWith('play') ? '#F348A0' : '#B7A4FA';
+      g.strokeStyle = col; g.lineWidth = 3; g.beginPath();
+      if (an) { an.getByteTimeDomainData(arr); for (let i = 0; i < arr.length; i++) { const x = i / (arr.length - 1) * W, y = H / 2 + (arr[i] - 128) / 128 * H * (st.vstate === 'idle' || st.vstate === 'done' ? 0.9 : 1.4); i ? g.lineTo(x, y) : g.moveTo(x, y); } }
+      else { g.moveTo(0, H / 2); g.lineTo(W, H / 2); }
+      g.stroke(); vRaf = requestAnimationFrame(f);
+    };
+    cancelAnimationFrame(vRaf); f();
+  };
+  /* OK 제스처: 엄지·검지 원 + 나머지 손가락 펼침, 손을 고정한 채 1초 */
+  const okHold = (h, now) => {
+    if (!st.ok || Math.hypot(h.px - st.ok.x, h.py - st.ok.y) > 0.05) { if (st.ok) setGs('👌 손을 움직이지 말고 고정해 주세요', 'warn'); st.ok = { t0: now, x: h.px, y: h.py }; }
+    st.ok.seen = now;
+    const p = Math.min(1, (now - st.ok.t0) / 1000); xRing(p);
+    if (p > 0.05) setGs(`👌 OK 인식 중 · ${Math.round(p * 100)}%`, 'on');
+    if (p >= 1) { xRing(null); st.ok = null; setGs('👌 OK 인식 완료', 'ok'); closePanel(true); }
+  };
+  const okLost = now => { if (st.ok && now - st.ok.seen > 300) { const p = (st.ok.seen - st.ok.t0) / 1000; st.ok = null; xRing(null); if (p > 0.25) setGs('OK 인식이 끊겼어요 · 다시 1초 유지해 주세요', 'fail'); } };
+  const filterGesture = (h, now) => {
+    if (h.name === 'OK') { st.ax = null; okHold(h, now); return; }
+    okLost(now);
+    if (h.name === 'Pointing_Up') {
+      st.pLast = now; if (st.ax == null) st.ax = h.ix;
+      const dx = h.ix - st.ax;
+      if (now > (st.swCool || 0) && Math.abs(dx) > 0.12) { stepFilter(dx > 0 ? 1 : -1); st.ax = h.ix; st.swCool = now + 550; }
+      if (!st.ok) setGs(`☝️ 검지 인식 중 · ${dx > 0.03 ? '오른쪽 →' : dx < -0.03 ? '← 왼쪽' : '좌우로 움직이세요'}`, 'on');
+    } else if (now - (st.pLast || 0) > 300 && !st.ok) { st.ax = null; setGs(h.name ? '☝️ 검지만 펴 주세요' : '손이 보이지 않아요', 'idle'); }
+  };
+  const voiceGesture = (h, now) => {
+    if (h.name === 'OK') { st.y0 = null; st.ys = null; okHold(h, now); return; }
+    okLost(now);
+    if (h.name === 'Pinch') {
+      // 손 떨림 안정화: 프레임 속도와 무관한 시간 기반 지수 평활(약 0.12초)
+      const k = st.ys == null ? 1 : 1 - Math.exp(-(now - (st.pinLast || now)) / 120); st.pinLast = now; st.ys = st.ys == null ? h.py : st.ys + (h.py - st.ys) * k;
+      if (st.y0 == null) { st.y0 = st.ys; st.v0 = st.draft.pitch; }
+      const raw = (st.y0 - st.ys) / 0.045; const n = raw > 0 ? Math.floor(raw) : Math.ceil(raw);
+      const v = Math.max(-6, Math.min(6, st.v0 + n));
+      if (v !== st.draft.pitch) setPitch(v);
+      if ((v === 6 && raw > 0) || (v === -6 && raw < 0)) { st.y0 = st.ys; st.v0 = v; }
+      setGs(`🤏 핀치 인식 중 · ${raw > 0.4 ? '↑ 높게' : raw < -0.4 ? '↓ 낮게' : '위아래로 움직이세요'}`, 'on');
+    } else if (now - (st.pinLast || 0) > 250 && !st.ok) { if (st.y0 != null) setGs(`핀치를 풀었어요 · ${pitchLabel(st.draft.pitch)} 유지`, 'idle'); else setGs(h.name ? '🤏 엄지와 검지를 맞대 주세요' : '손이 보이지 않아요', 'idle'); st.y0 = null; st.ys = null; }
+  };
 
   $('#bmain').onclick = mainAction;
   $('#bretake').onclick = retake;
@@ -883,7 +1117,7 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
   $('#bexit').onclick = () => { const busy = st.cur || st.segs.length; if (st.phase === 'rec' || st.phase === 'partner') pauseAny(); if (busy) confirmBox('촬영을 그만둘까요?', '지금까지 녹화한 대사는 저장되지 않아요. 저장하려면 ‘완료’를 눌러 주세요.', '나가기', () => { stopAll(); go('shoot'); }, true); else { stopAll(); go('shoot'); } };
 
   /* ----- gestures (existing recognizer, 1초 유지) ----- */
-  const ACT = { Open_Palm: mainAction, Closed_Fist: pauseAny, Victory: retake, Thumb_Up: finish };
+  const ACT = { Open_Palm: mainAction, Closed_Fist: pauseAny, Victory: retake, Thumb_Up: finish, Pointing_Up: () => openPanel('filter'), Pinch: () => openPanel('voice') };
   const HOLD = 1000;
   const ringHTML = (g, p, label) => { const C = 2 * Math.PI * 54; return `<div class="gring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="54" stroke="rgba(255,255,255,.18)" stroke-width="6" fill="none"/><circle cx="60" cy="60" r="54" stroke="url(#gg)" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}"/><defs><linearGradient id="gg"><stop offset="0" stop-color="#F348A0"/><stop offset="1" stop-color="#FF8A3D"/></linearGradient></defs></svg><div class="core"><span style="font-size:44px">${g.e}</span></div></div><p class="t3" style="text-shadow:0 2px 12px #000">${g.n} 인식 중</p><p class="cap" style="color:#eee">1초 유지하면 ‘${label}’ 실행</p>`; };
   const onGesture = (name, now) => {
@@ -895,8 +1129,8 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
       const p = Math.min(1, (now - st.gStart) / HOLD);
       const label = (GLABEL[st.phase] || {})[name] || GNAME[name].a;
       gestOverlay(ringHTML(GNAME[name], p, label));
-      if (p >= 1) { st.gesture = null; st.cooldown = now + 1500; gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">${GNAME[name].e} ${GNAME[name].n} 인식 완료 · ${label}</p>`); try { navigator.vibrate && navigator.vibrate(40); } catch {} ACT[name](); }
-    } else if (st.gesture && now - st.gLastSeen > 300) { st.gesture = null; idleHint(); }
+      if (p >= 1) { st.gesture = null; st.cooldown = now + 1500; gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">${GNAME[name].e} ${GNAME[name].n} 인식 완료 · ${label}</p>`); try { navigator.vibrate && navigator.vibrate(40); } catch {} st.pipe && st.pipe.beep(880, 80); ACT[name](); }
+    } else if (st.gesture && now - st.gLastSeen > 300) { const p = (st.gLastSeen - st.gStart) / HOLD; const g = GNAME[st.gesture]; st.gesture = null; if (p > 0.25) { gestOverlay(`<p class="t3" style="text-shadow:0 2px 12px #000">${g.e} 인식이 끊겼어요</p><p class="cap" style="color:#eee">손 모양을 1초 동안 유지해 주세요</p>`); setTimeout(() => { if (!st.gesture) idleHint(); }, 1200); } else idleHint(); }
   };
   const loop = rec => {
     let lastT = 0;
@@ -905,17 +1139,28 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
       const now = performance.now();
       if (now - lastT > 90 && vid.readyState >= 2) {
         lastT = now;
-        try { const r = rec.recognizeForVideo(vid, now); const c = r.gestures && r.gestures[0] && r.gestures[0][0]; onGesture(c && c.score > 0.6 && c.categoryName !== 'None' ? c.categoryName : null, now); } catch {}
+        try {
+          const r = rec.recognizeForVideo(vid, now); const c = r.gestures && r.gestures[0] && r.gestures[0][0];
+          const cat = c && c.score > 0.6 && c.categoryName !== 'None' ? c.categoryName : null;
+          const h = FX ? FX.classifyHand(r.landmarks && r.landmarks[0], cat, (vid.videoWidth || 9) / (vid.videoHeight || 16)) : { name: cat, cat };
+          window.__sm_lastHand = h;
+          // 화면 상태별로 인식 가능한 제스처를 제한한다
+          if (st.mode === 'filter') filterGesture(h, now);
+          else if (st.mode === 'voice') voiceGesture(h, now);
+          else if (st.phase === 'ready') onGesture(h.name === 'Pinch' ? (h.wy < 0.62 ? 'Pinch' : null) : h.name, now);
+          else onGesture(cat, now);
+        } catch (e) { console.warn(e); }
       }
       st.raf = requestAnimationFrame(f);
     };
     f();
   };
-  if (S.settings.gesture) {
+  if (S.settings.gesture && window.__SM_FAKE_HAND) { st.gStatus = 'on'; setTimeout(() => loop({ recognizeForVideo: () => window.__SM_FAKE_HAND() }), 0); } // 자동 테스트용 손 데이터 주입
+  else if (S.settings.gesture) {
     const to = setTimeout(() => { if (st.gStatus === 'load') toast('제스처 모델을 불러오는 중이에요. 그동안 버튼으로 촬영할 수 있어요.'); }, 6000);
-    loadGesture().then(rec => { clearTimeout(to); if (!st.alive) return; st.gStatus = 'on'; drawTop(); drawBtns(); loop(rec); }).catch(() => { clearTimeout(to); if (!st.alive) return; st.gStatus = 'fail'; drawTop(); drawBtns(); toast('제스처 인식을 불러오지 못했어요. 버튼으로 촬영해 주세요.'); });
+    loadGesture().then(rec => { clearTimeout(to); if (!st.alive) return; st.gStatus = 'on'; drawTop(); drawBtns(); drawFx(); loop(rec); }).catch(() => { clearTimeout(to); if (!st.alive) return; st.gStatus = 'fail'; drawTop(); drawBtns(); drawFx(); toast('제스처 인식을 불러오지 못했어요. 버튼으로 촬영해 주세요.'); });
   }
-  const stopAll = () => { try { pipv.pause(); pipv.removeAttribute('src'); pipv.load(); } catch {} Object.values(pURL).forEach(u => URL.revokeObjectURL(u)); fullURL && URL.revokeObjectURL(fullURL); st.alive = false; cancelAnimationFrame(st.raf); cancelAnimationFrame(st.pRaf); clearInterval(st.cdT); clearInterval(st.timerT); L && L.stop(); stream.getTracks().forEach(t => t.stop()); };
+  const stopAll = () => { try { stopPlay(); cancelAnimationFrame(vRaf); st.pipe && st.pipe.destroy(); } catch {} try { pipv.pause(); pipv.removeAttribute('src'); pipv.load(); } catch {} Object.values(pURL).forEach(u => URL.revokeObjectURL(u)); fullURL && URL.revokeObjectURL(fullURL); st.alive = false; cancelAnimationFrame(st.raf); cancelAnimationFrame(st.pRaf); clearInterval(st.cdT); clearInterval(st.timerT); L && L.stop(); stream.getTracks().forEach(t => t.stop()); };
   cleanup = () => { if (st.cur) { st.cur.r.ondataavailable = null; st.cur.r.onstop = null; try { st.cur.r.stop(); } catch {} } stopAll(); };
   document.addEventListener('visibilitychange', function vis() { if (!st.alive) { document.removeEventListener('visibilitychange', vis); return; } if (document.hidden && (st.phase === 'rec' || st.phase === 'partner')) pauseAny(); });
   window.__sm_rec = st; // for automated checks
@@ -925,14 +1170,14 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
 /* 촬영 결과 → 테이크 저장 / 모집 연결 */
 async function attachTake(p, k, t) {
   const old = roleTake(p, k);
-  p.takes = { ...(p.takes || {}), [k]: t.id }; t.postId = p.id; p.updated = Date.now();
+  p.takes = { ...(p.takes || {}), [k]: t.id }; p.fx = { ...(p.fx || {}), [k]: t.fx || null }; t.postId = p.id; p.updated = Date.now();
   if (old && old.id !== t.id && old.postId === p.id) { try { for (const sg of old.segs || []) await idb.del(sg.key); } catch {} S.takes = S.takes.filter(x => x.id !== old.id); }
   save();
 }
-function createPost(sc, me, t, { mode = 'recruit', draft = false } = {}) {
+function createPost(sc, me, t, { visibility = 'private', draft = false } = {}) {
   const others = sc.roles.filter(r => r.k !== me).map(r => r.name).join(', ');
-  const p = { v: 2, id: 'm' + Date.now().toString(36), sceneId: sc.id, host: S.profile.name, myRole: me, takes: t ? { [me]: t.id } : {}, mode, draft, due: 7,
-    note: mode === 'self' ? `${others} 역까지 직접 촬영해서 장면을 완성할 예정이에요.` : `${rlabel(sc, me)} 역 촬영을 마쳤어요. ${others} 역으로 함께해 주세요!`, at: Date.now(), updated: Date.now(), composite: null };
+  const p = { v: 3, id: 'm' + Date.now().toString(36), ownerId: S.userId, sceneId: sc.id, host: S.profile.name, myRole: me, visibility, draft, takes: t ? { [me]: t.id } : {}, fx: t && t.fx ? { [me]: t.fx } : {}, due: 7,
+    note: visibility === 'private' ? `${others} 역까지 직접 촬영해서 장면을 완성할 예정이에요.` : `${rlabel(sc, me)} 역 촬영을 마쳤어요. ${others} 역으로 함께해 주세요!`, at: Date.now(), updated: Date.now(), composites: {} };
   if (t) t.postId = p.id;
   S.myPosts.unshift(p); save(); return p;
 }
@@ -940,7 +1185,7 @@ function shootRole(p, k, auto = false) {
   S.pick = { sceneId: p.sceneId, role: k, postId: p.id }; save();
   go('shoot'); if (auto) setTimeout(() => $('#sgo')?.click(), 60);
 }
-function review(sc, me, segs, postId = null) {
+function review(sc, me, segs, postId = null, fx = null) {
   const lines = sc.lines || [];
   const post = postId ? myPost(postId) : null;
   const collab = !post && !!me && sc.roles.length >= 2;
@@ -954,12 +1199,13 @@ function review(sc, me, segs, postId = null) {
   const actions = post ? `<div class="stack" style="gap:8px">
       ${opt('o-post', 'users', '--rc:var(--pink)', `내 모집에 ${esc(rlabel(sc, me))} 역으로 저장`, replaced ? `기존 ${esc(rlabel(sc, me))} 역 영상을 이번 촬영으로 바꿔요` : `비어 있던 ${esc(rlabel(sc, me))} 역 자리에 이 영상을 넣어요`)}
       ${opt('o-only', 'film', '--rc:var(--lav)', '내 테이크로만 저장', '모집에는 넣지 않고 촬영 테이크에 보관해요')}</div>
+      <p class="mic">같은 모집 글(${esc(postId)})에 저장돼요. 새 모집 글을 만들지 않고, 다른 배역의 영상은 그대로 유지돼요.</p>
       <div class="row"><button class="btn ghost sm" id="rre">${ico('restart', 's18')} 다시 촬영</button><button class="btn outline sm" id="rdl">구간 내려받기</button><button class="btn outline sm" id="rdel" style="color:var(--err)">버리기</button></div>`
     : collab ? `<p class="lbl">이 영상을 어떻게 할까요?</p><div class="stack" style="gap:8px">
-      ${opt('o-save', 'save', '--rc:var(--lav)', '내 연기 영상으로 저장', '촬영 테이크에 보관해요')}
-      ${opt('o-recruit', 'userPlus', '--rc:var(--pink)', '상대역 모집하기', `${others.map(r => esc(r.name)).join(', ')} 역을 비워 두고 ‘내 모집’에 등록해요`)}
-      ${opt('o-self', 'camera', '--rc:var(--rB)', '나머지 배역 직접 촬영하기', `이 영상을 상대역으로 재생하면서 ${esc(others[0].name)} 역을 바로 이어서 촬영해요`)}
-      ${opt('o-draft', 'clock', '--rc:var(--t3)', '임시 저장하기', '게시하지 않고 ‘내 모집’에 임시 저장해 두고 나중에 이어서 해요')}</div>
+      ${opt('o-private', 'lock', '--rc:var(--lav)', '나만 보기', `비공개 모집으로 등록해요. ${others.map(r => esc(r.name)).join(', ')} 역은 비워 두고, 같은 계정으로 나중에 이어서 촬영할 수 있어요`)}
+      ${opt('o-public', 'userPlus', '--rc:var(--pink)', '공개 상대역 모집', `협업 피드에 공개해 ${others.map(r => esc(r.name)).join(', ')} 역을 함께할 사람을 모집해요`)}
+      ${opt('o-draft', 'clock', '--rc:var(--t3)', '임시 저장', '게시하지 않고 ‘내 모집’에 임시 저장해 두고 나중에 이어서 해요')}</div>
+      <div class="row" style="gap:6px"><button class="btn sm outline" id="o-self">${ico('camera', 's18')} 나만 보기 + ${esc(others[0].name)} 역 바로 촬영</button><button class="btn sm outline" id="o-save">테이크로만 저장</button></div>
       <div class="row"><button class="btn ghost sm" id="rre">${ico('restart', 's18')} 다시 촬영</button><button class="btn outline sm" id="rdl">구간 내려받기</button><button class="btn outline sm" id="rdel" style="color:var(--err)">버리기</button></div>`
     : `<div class="row"><button class="btn ghost" id="rre">${ico('restart', 's20')} 다시 촬영</button><button class="btn" id="rsave">${ico('save', 's20')} 저장</button></div>
     <div class="row"><button class="btn outline sm" id="rdraft">임시 저장</button><button class="btn outline sm" id="rdl">구간 내려받기</button><button class="btn outline sm" id="rdel" style="color:var(--err)">버리기</button></div>`;
@@ -968,7 +1214,7 @@ function review(sc, me, segs, postId = null) {
     <div class="preview"><video id="pv" src="${urls[0]}" controls playsinline></video></div>
     <p class="cap" id="pvlabel">${esc(label(segs[0]))}</p>
     ${segs.length > 1 ? `<div class="stack" style="gap:6px">${segs.map((s, i) => `<button class="line ${i === 0 ? 'cur' : ''}" style="${rc(me)}" data-seg="${i}"><span class="no">${String(i + 1).padStart(2, '0')}</span><div class="grow"><p class="txt" style="color:var(--t1)">${esc(label(s))}</p><p class="mic">${fmt(s.dur)}</p></div></button>`).join('')}<p class="mic">대사 구간이 순서대로 이어서 재생돼요.</p></div>` : ''}
-    <div><p class="t3">${esc(sc.title)}</p><p class="cap">${esc(rlabel(sc, me))} · 구간 ${segs.length}개 · ${(size / 1048576).toFixed(1)}MB · 이 기기에만 저장돼요</p></div>
+    <div><p class="t3">${esc(sc.title)}</p><p class="cap">${esc(rlabel(sc, me))} · ${fx ? fxSummary(fx) + ' · ' : ''}구간 ${segs.length}개 · ${(size / 1048576).toFixed(1)}MB · 이 기기에만 저장돼요</p></div>
     ${need && got < need ? `<div class="notice">${ico('info', 's20')}<div>내 대사 ${need}개 중 <b>${got}개</b>를 촬영했어요. 모집에 저장하면 나중에 ‘이어서 촬영하기’로 남은 대사만 찍을 수 있어요.</div></div>` : ''}
     ${post ? `<div class="notice info">${ico('users', 's20')}<div><b>내 모집 이어서 촬영 중</b><br>${postRoleStates(post).map(x => `${esc(x.r.name)} ${x.k === me ? '· 방금 촬영' : x.st === 'done' ? '· 촬영 완료' : x.st === 'partial' ? '· 일부 촬영' : '· 비어 있음'}`).join(' / ')}</div></div>` : ''}
     <div id="ract" class="stack" style="gap:12px">${actions}</div>
@@ -986,16 +1232,17 @@ function review(sc, me, segs, postId = null) {
     try { for (let i = 0; i < segs.length; i++) await idb.put(`${id}_${i}`, segs[i].blob); }
     catch { handled = false; busy(false); toast('저장 공간이 부족하거나 저장소를 쓸 수 없어 저장하지 못했어요. ‘구간 내려받기’를 이용해 주세요.'); return null; }
     let th = null; try { th = await grabThumb(segs[0].blob); } catch {}
-    const t = { id, sceneId: sc.id, role: me, dur: Math.round(total), size, type: segs[0].blob.type, at: Date.now(), status, thumb: th, segs: segs.map((s, i) => ({ key: `${id}_${i}`, lineIdx: s.lineIdx, dur: Math.round(s.dur * 100) / 100 })) };
+    const t = { id, ownerId: S.userId, sceneId: sc.id, role: me, dur: Math.round(total), size, type: segs[0].blob.type, at: Date.now(), status, thumb: th, fx: fx || { ...FX_DEFAULT }, segs: segs.map((s, i) => ({ key: `${id}_${i}`, lineIdx: s.lineIdx, dur: Math.round(s.dur * 100) / 100, t0: Math.round((s.t0 || 0) * 100) / 100 })) };
     S.takes.unshift(t); save(); return t;
   };
   const on = (id, fn) => { const b = $('#' + id); if (b) b.onclick = fn; };
   on('rsave', async () => { if (await persist('saved')) { toast('테이크를 저장했어요'); go('my-takes'); } });
   on('rdraft', async () => { if (await persist('draft')) { toast('임시 저장했어요'); go('my-drafts'); } });
   on('o-save', async () => { if (await persist('saved')) { toast('내 연기 영상으로 저장했어요'); go('my-takes'); } });
-  on('o-recruit', async () => { const t = await persist('saved'); if (!t) return; const p = createPost(sc, me, t, { mode: 'recruit' }); collabTab = 'mine'; toast('상대역 모집을 등록했어요 · 내 모집에서 확인할 수 있어요'); go('post-' + p.id); });
-  on('o-self', async () => { const t = await persist('saved'); if (!t) return; const p = createPost(sc, me, t, { mode: 'self' }); const nx = (postRoleStates(p).find(x => x.k !== me && x.st !== 'done') || {}).k || nextRoleOf(p); toast(`${rlabel(sc, nx)} 역을 이어서 촬영해요`); shootRole(p, nx, true); });
-  on('o-draft', async () => { const t = await persist('draft'); if (!t) return; createPost(sc, me, t, { mode: 'recruit', draft: true }); toast('내 모집에 임시 저장했어요'); go('my-recruits'); });
+  on('o-private', async () => { const t = await persist('saved'); if (!t) return; const p = createPost(sc, me, t, { visibility: 'private' }); collabTab = 'mine'; toast('나만 보기로 등록했어요 · 내 모집에서 이어서 촬영할 수 있어요'); go('post-' + p.id); });
+  on('o-public', async () => { const t = await persist('saved'); if (!t) return; const p = createPost(sc, me, t, { visibility: 'public' }); collabTab = 'mine'; toast('공개 상대역 모집을 등록했어요'); go('post-' + p.id); });
+  on('o-self', async () => { const t = await persist('saved'); if (!t) return; const p = createPost(sc, me, t, { visibility: 'private' }); const nx = (postRoleStates(p).find(x => x.k !== me && x.st !== 'done') || {}).k || nextRoleOf(p); toast(`${rlabel(sc, nx)} 역을 이어서 촬영해요`); shootRole(p, nx, true); });
+  on('o-draft', async () => { const t = await persist('draft'); if (!t) return; createPost(sc, me, t, { visibility: 'private', draft: true }); toast('내 모집에 임시 저장했어요'); go('my-recruits'); });
   on('o-only', async () => { if (await persist('saved')) { toast('촬영 테이크에 저장했어요'); go('my-takes'); } });
   on('o-post', async () => {
     const p = myPost(postId); if (!p) { toast('모집 글을 찾을 수 없어요. 테이크로 저장할게요.'); if (await persist('saved')) go('my-takes'); return; }
@@ -1032,47 +1279,61 @@ const postCard = p => { const sc = scene(p.sceneId); const [lbl, tone] = postSta
 /* ---------- 내 모집: 카드 · 상세 · 수정 · 삭제 · 합성 ---------- */
 const roleTile = (p, sc, x) => x.t
   ? `<button class="rtile done" style="${rc(x.k)}" data-pv="${p.id}:${x.k}" aria-label="${esc(x.r.name)} 역 영상 보기">${x.t.thumb ? `<img src="${x.t.thumb}" alt="">` : `<div class="poster" style="position:absolute;inset:0;border-radius:0;${posterStyle(sc)}"></div>`}<span class="rtplay">${ico('play', 's18')}</span><span class="rtinfo"><span class="rlabel"><i class="rdot"></i>${esc(x.r.name)}</span><span class="mic" style="color:#eee">${x.st === 'done' ? '촬영 완료' : `일부 촬영 ${x.got}/${x.need}`} · ${fmt(x.t.dur)}</span></span></button>`
-  : `<button class="rtile empty" style="${rc(x.k)}" data-shoot="${p.id}:${x.k}"><span class="plus">${ico('camera', 's18')}</span><span class="rlabel"><i class="rdot"></i>${esc(x.r.name)}</span><span class="mic">아직 촬영되지 않음</span><span class="rtcta">이 배역 촬영하기</span></button>`;
-const progressHTML = p => { const rs = postRoleStates(p); const d = rs.filter(x => x.st === 'done').length; const pct = rs.length ? Math.round(d / rs.length * 100) : 0; return `<div class="stack" style="gap:6px"><div class="between mic"><span>배역별 촬영 진행</span><span>${d}/${rs.length} 배역 완료</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>`; };
+  : `<button class="rtile empty" style="${rc(x.k)}" data-shoot="${p.id}:${x.k}"><span class="plus">${ico('camera', 's18')}</span><span class="rlabel"><i class="rdot"></i>${esc(x.r.name)}</span><span class="mic">미촬영</span><span class="rtcta">이 배역 촬영하기</span></button>`;
+/* 상세 화면 배역 카드: 촬영 완료(썸네일·미리보기·다시 촬영) / 미촬영(빈 영역·이 배역 촬영하기) */
+const roleCard = (p, sc, x) => `<div class="rcx ${x.t ? 'done' : 'empty'}" style="${rc(x.k)}">
+  ${x.t ? `<button class="rcx-media" data-pv="${p.id}:${x.k}" aria-label="${esc(x.r.name)} 역 영상 미리보기">${x.t.thumb ? `<img src="${x.t.thumb}" alt="">` : ''}<span class="rtplay">${ico('play', 's18')}</span></button>`
+    : `<div class="rcx-media"><span class="plus">${ico('camera', 's18')}</span><span class="mic">빈 영상 영역</span></div>`}
+  <div class="rcx-body"><p class="rlabel"><i class="rdot"></i>${esc(x.k)} · ${esc(x.r.name)}${x.k === p.myRole ? ' <span class="mic">내 배역</span>' : ''}</p>
+    <p class="mic">${x.st === 'done' ? `<span class="tag ok">촬영 완료</span> 대사 ${x.need ? `${x.got}/${x.need}` : '전체'} · ${fmt(x.t.dur)}` : x.st === 'partial' ? `<span class="tag warn">일부 촬영</span> 대사 ${x.got}/${x.need}` : `<span class="tag">미촬영</span> 대사 ${x.need || '자유'}${x.need ? '줄' : ''}`}</p>
+    ${x.t && x.t.fx ? `<p class="mic">${fxSummary(x.t.fx)}</p>` : ''}
+    <div class="row" style="gap:6px">${x.st === 'done' ? `<button class="btn sm ghost" data-pv="${p.id}:${x.k}">${ico('play', 's16')} 미리보기</button><button class="btn sm outline" data-reshoot="${p.id}:${x.k}">${ico('restart', 's16')} 다시 촬영하기</button>`
+      : x.st === 'partial' ? `<button class="btn sm" data-shoot="${p.id}:${x.k}">이어서 촬영</button><button class="btn sm ghost" data-pv="${p.id}:${x.k}">미리보기</button>`
+      : `<button class="btn sm" data-shoot="${p.id}:${x.k}">${ico('camera', 's16')} 이 배역 촬영하기</button>`}</div></div></div>`;
+const progressHTML = p => { const rs = postRoleStates(p); const d = rs.filter(x => x.st === 'done').length; const pct = rs.length ? Math.round(d / rs.length * 100) : 0; return `<div class="stack" style="gap:6px"><div class="between mic"><span>전체 촬영 진행률 ${pct}%</span><span>${d}/${rs.length} 배역 완료</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>`; };
+const cmpValid = (p, k) => p.composites && p.composites[k] && p.composites[k].sig === takesSig(p);
 function myPostCard(p) {
   const sc = scene(p.sceneId); if (!sc) return '';
   const st = myStatus(p); const [lbl, tone] = MST[st]; const rs = postRoleStates(p);
-  const cmpOK = p.composite && p.composite.sig === takesSig(p);
+  const made = Object.keys(SM_FX.LAYOUTS).filter(k => cmpValid(p, k));
+  const ls = lastShot(p);
   return `<div class="card mpost stack" style="gap:12px">
-    <a class="row" href="#post-${p.id}" style="align-items:flex-start"><div class="poster" style="width:56px;height:74px;flex:none;${posterStyle(sc)}"></div><div class="grow"><p class="mic">${esc(sc.title)} · ${sc.type} · ${sc.genre}</p><p class="bm" style="font-weight:700">${esc(sc.scene)}</p><p class="mic">등록 ${dstr(p.at)} · 내 배역 ${esc(rlabel(sc, p.myRole))}</p></div><span class="tag ${tone}">${lbl}</span></a>
+    <a class="row" href="#post-${p.id}" style="align-items:flex-start"><div class="poster" style="width:56px;height:74px;flex:none;${posterStyle(sc)}"></div><div class="grow"><p class="mic">${esc(sc.title)} · ${sc.type} · ${sc.genre}</p><p class="bm" style="font-weight:700">${esc(sc.scene)}</p><p class="mic">등록 ${dstr(p.at)}${ls ? ` · 마지막 촬영 ${dstr(ls)}` : ''}</p></div><div class="stack" style="gap:4px;align-items:flex-end"><span class="tag ${tone}">${lbl}</span>${visTag(p)}</div></a>
     <div class="rtiles">${rs.map(x => roleTile(p, sc, x)).join('')}</div>
     ${progressHTML(p)}
-    <p class="mic">${ico('users', 's16')} ${recruitLabel(p)}${cmpOK ? ' · 합성 영상 있음' : ''}</p>
-    <div class="row">${st === 'done' ? `<a class="btn sm" href="#post-${p.id}">${ico('film', 's18')} ${cmpOK ? '합성 영상 보기' : '합성 영상 만들기'}</a>` : `<button class="btn sm" data-cont="${p.id}">${ico('camera', 's18')} 이어서 촬영하기</button>`}<button class="icbtn" data-edit="${p.id}" aria-label="모집 수정">${ico('settings', 's20')}</button><button class="icbtn" data-delp="${p.id}" aria-label="모집 삭제" style="color:var(--err)">${ico('trash', 's20')}</button></div>
+    <p class="mic">${recruitLabel(p)}${made.length ? ` · 합성 영상 ${made.length}개` : ''}</p>
+    <div class="row">${st === 'done' ? `<a class="btn sm" href="#post-${p.id}">${ico('film', 's18')} ${made.length ? '합성 영상 보기' : '합성 영상 만들기'}</a>` : `<button class="btn sm" data-cont="${p.id}">${ico('camera', 's18')} 이어서 촬영하기</button>`}<button class="icbtn" data-edit="${p.id}" aria-label="모집 수정">${ico('settings', 's20')}</button><button class="icbtn" data-delp="${p.id}" aria-label="모집 삭제" style="color:var(--err)">${ico('trash', 's20')}</button></div>
   </div>`;
 }
 function bindMyPosts(root, refresh) {
   $$('[data-pv]', root).forEach(b => b.onclick = e => { e.preventDefault(); const [pid, k] = b.dataset.pv.split(':'); const t = roleTake(myPost(pid), k); t && openTake(t); });
   $$('[data-shoot]', root).forEach(b => b.onclick = e => { e.preventDefault(); const [pid, k] = b.dataset.shoot.split(':'); shootRole(myPost(pid), k); });
+  $$('[data-reshoot]', root).forEach(b => b.onclick = e => { e.preventDefault(); const [pid, k] = b.dataset.reshoot.split(':'); const p = myPost(pid); confirmBox(`${rlabel(scene(p.sceneId), k)} 역을 다시 촬영할까요?`, '새로 촬영해 모집에 저장할 때만 기존 영상이 바뀌어요. 촬영을 취소하면 기존 영상이 그대로 남아요. 다른 배역 영상은 바뀌지 않아요.', '다시 촬영', () => shootRole(p, k)); });
   $$('[data-cont]', root).forEach(b => b.onclick = () => { const p = myPost(b.dataset.cont); const k = nextRoleOf(p); if (k) shootRole(p, k); else go('post-' + p.id); });
   $$('[data-edit]', root).forEach(b => b.onclick = () => editPostSheet(myPost(b.dataset.edit), refresh));
   $$('[data-delp]', root).forEach(b => b.onclick = () => deletePost(myPost(b.dataset.delp), refresh));
 }
 const myPostsHTML = () => {
-  if (!S.myPosts.length) return `<div class="empty"><div class="ring">${ico('userPlus', 's28')}</div><p class="t3">아직 등록한 모집이 없어요</p><p class="cap">장면에서 내 배역을 촬영한 뒤 ‘상대역 모집하기’를 고르면 여기에 등록돼요.</p><a class="btn sm" style="width:auto" href="#shoot">촬영하러 가기</a><a class="btn sm ghost" style="width:auto" href="#write">영상 없이 모집 글 쓰기</a></div>`;
-  const cnt = k => S.myPosts.filter(p => myStatus(p) === k).length;
-  return `<div class="hs" style="gap:8px">${Object.entries(MST).map(([k, [l, t]]) => `<span class="tag ${t}">${l} ${cnt(k)}</span>`).join('')}</div>
-    <div class="stack" style="gap:14px">${S.myPosts.map(myPostCard).join('')}</div><a class="btn ghost" href="#write">${ico('plus', 's20')} 영상 없이 모집 글 쓰기</a>`;
+  const list = ownPosts();
+  if (!list.length) return `<div class="empty"><div class="ring">${ico('userPlus', 's28')}</div><p class="t3">아직 등록한 모집이 없어요</p><p class="cap">장면에서 내 배역을 촬영한 뒤 ‘나만 보기’나 ‘공개 상대역 모집’을 고르면 여기에 등록돼요.</p><a class="btn sm" style="width:auto" href="#shoot">촬영하러 가기</a><a class="btn sm ghost" style="width:auto" href="#write">영상 없이 모집 글 쓰기</a></div>`;
+  const cnt = k => list.filter(p => myStatus(p) === k).length;
+  return `<div class="hs" style="gap:8px">${Object.entries(MST).map(([k, [l, t]]) => `<span class="tag ${t}">${l} ${cnt(k)}</span>`).join('')}<span class="tag warn">🔒 나만 보기 ${list.filter(p => p.visibility === 'private').length}</span></div>
+    <div class="stack" style="gap:14px">${list.map(myPostCard).join('')}</div><a class="btn ghost" href="#write">${ico('plus', 's20')} 영상 없이 모집 글 쓰기</a>`;
 };
 function editPostSheet(p, refresh) {
   const sc = scene(p.sceneId);
   sheet(`<div class="between"><h2 class="t3">모집 수정</h2><button class="icbtn" data-close aria-label="닫기">${ico('close', 's20')}</button></div>
     <p class="cap">${esc(sc.title)} · ${esc(sc.scene)}</p>
-    <div class="field"><span>모집 방식</span>
-      <label class="check"><input type="radio" name="emode" value="recruit" ${p.mode !== 'self' ? 'checked' : ''}><span class="lbl">상대역 모집</span><span class="mic" style="margin-left:auto">빈 배역을 협업으로 모집</span></label>
-      <label class="check"><input type="radio" name="emode" value="self" ${p.mode === 'self' ? 'checked' : ''}><span class="lbl">직접 촬영</span><span class="mic" style="margin-left:auto">모집을 멈추고 내가 촬영</span></label></div>
+    <div class="field"><span>공개 범위</span>
+      <label class="check"><input type="radio" name="evis" value="private" ${p.visibility === 'private' ? 'checked' : ''}><span class="lbl">🔒 나만 보기</span><span class="mic" style="margin-left:auto">내 모집에서만 보여요</span></label>
+      <label class="check"><input type="radio" name="evis" value="public" ${p.visibility === 'public' ? 'checked' : ''}><span class="lbl">공개 상대역 모집</span><span class="mic" style="margin-left:auto">협업 피드에 노출</span></label></div>
     <label class="field"><span>모집 기간</span><select id="edue">${[1, 3, 7, 14].map(d => `<option value="${d}" ${p.due === d ? 'selected' : ''}>${d}일</option>`).join('')}</select></label>
     <label class="field"><span>모집 안내</span><textarea id="enote" maxlength="200">${esc(p.note)}</textarea></label>
-    <label class="check"><input type="checkbox" id="edraft" ${p.draft ? 'checked' : ''}><span class="lbl">임시 저장 (아직 게시하지 않음)</span></label>
+    <label class="check"><input type="checkbox" id="edraft" ${p.draft ? 'checked' : ''}><span class="lbl">임시 저장 (아직 등록하지 않음)</span></label>
     <div class="row"><button class="btn ghost" data-close>취소</button><button class="btn" id="eok">저장</button></div>`, {
     onMount: (el, close) => {
       $('#eok', el).onclick = () => {
-        p.mode = $('input[name=emode]:checked', el).value; p.due = +$('#edue', el).value; p.note = $('#enote', el).value.trim(); p.draft = $('#edraft', el).checked; p.updated = Date.now();
+        p.visibility = $('input[name=evis]:checked', el).value; p.due = +$('#edue', el).value; p.note = $('#enote', el).value.trim(); p.draft = $('#edraft', el).checked; p.updated = Date.now();
         if (!p.draft) Object.values(p.takes || {}).forEach(id => { const t = takeById(id); if (t && t.status === 'draft') t.status = 'saved'; });
         save(); close(); toast('모집 정보를 수정했어요'); refresh ? refresh() : render();
       };
@@ -1092,7 +1353,7 @@ function deletePost(p, refresh) {
           if (withVid) { try { for (const sg of t.segs || []) await idb.del(sg.key); } catch {} S.takes = S.takes.filter(x => x.id !== id); }
           else { delete t.postId; if (t.status === 'draft') t.status = 'saved'; }
         }
-        if (p.composite) { try { await idb.del(p.composite.key); } catch {} }
+        for (const c of Object.values(p.composites || {})) { try { await idb.del(c.key); } catch {} }
         S.myPosts = S.myPosts.filter(x => x.id !== p.id); save(); close(); toast('모집을 삭제했어요');
         if (location.hash === '#post-' + p.id) { collabTab = 'mine'; go('collab'); } else (refresh ? refresh() : render());
       };
@@ -1100,159 +1361,107 @@ function deletePost(p, refresh) {
   });
 }
 
-/* 합성: 대본 순서대로 각 배역의 대사 구간을 이어 붙인다. 촬영되지 않은 대사는 자막 카드로 채운다. */
+/* 합성 계획: 대본 순서대로 각 배역의 실제 촬영 구간. 촬영되지 않은 대사는 자막 카드로 채운다. */
 async function compositePlan(p) {
   const sc = scene(p.sceneId); const items = [];
   if (sc.lines.length) sc.lines.forEach((l, i) => { const t = roleTake(p, l.r); const sg = t && (t.segs || []).find(x => x.lineIdx === i); items.push({ role: l.r, text: l.t, key: sg ? sg.key : null, dur: sg ? sg.dur : (900 + l.t.length * 120) / 1000 }); });
   else sc.roles.forEach(r => { const t = roleTake(p, r.k); (t && t.segs || []).forEach(sg => items.push({ role: r.k, text: '', key: sg.key, dur: sg.dur })); });
   for (const it of items) if (it.key) { try { it.blob = await idb.get(it.key); } catch {} if (!it.blob) it.key = null; }
-  return { sc, items };
+  return { sc, items, roles: sc.roles.map(r => r.k) };
 }
-const ROLE_HEX = { A: '#B08CFF', B: '#4FE0B6', C: '#FFD25A', D: '#7FB2FF' };
-function compositePreview(p) {
-  sheet(`<div class="between"><p class="t3">합성 미리보기</p><button class="icbtn" data-close aria-label="닫기">${ico('close', 's20')}</button></div>
-    <div class="cmpv"><video id="cv" playsinline></video><div class="cmpcard" id="cc" hidden></div><div class="cmpcap" id="ccap"></div></div>
-    <p class="mic" id="cpos">불러오는 중…</p><button class="btn sm ghost" id="cplay">${ico('restart', 's18')} 처음부터 재생</button>`, {
-    onMount: async (el, close) => {
-      const { sc, items } = await compositePlan(p);
-      const v = $('#cv', el), cc = $('#cc', el), cap = $('#ccap', el), pos = $('#cpos', el);
-      let i = -1, timer = 0, url = null, alive = true;
-      const obs = new MutationObserver(() => { if (!el.isConnected) { alive = false; clearTimeout(timer); v.pause(); url && URL.revokeObjectURL(url); obs.disconnect(); } });
-      obs.observe(document.body, { childList: true, subtree: true });
-      const step = () => {
-        if (!alive) return; clearTimeout(timer); i++;
-        if (i >= items.length) { pos.textContent = `재생 완료 · 구간 ${items.length}개`; return; }
-        const it = items[i];
-        pos.textContent = `${i + 1}/${items.length} · ${rlabel(sc, it.role)}${it.blob ? '' : ' · 촬영 안 된 대사 (자막)'}`;
-        cap.innerHTML = it.text ? `<span class="rpill" style="${rc(it.role)}"><i class="rdot"></i>${esc(rlabel(sc, it.role))}</span><p>${esc(it.text)}</p>` : `<span class="rpill" style="${rc(it.role)}"><i class="rdot"></i>${esc(rlabel(sc, it.role))}</span>`;
-        if (it.blob) { cc.hidden = true; url && URL.revokeObjectURL(url); url = URL.createObjectURL(it.blob); v.src = url; v.onended = step; v.play().catch(() => { timer = setTimeout(step, it.dur * 1000); }); }
-        else { v.pause(); cc.hidden = false; cc.innerHTML = `<p class="mic">아직 촬영되지 않은 대사</p>`; timer = setTimeout(step, it.dur * 1000); }
+const cmpOpts = (sc, p) => ({ title: `${sc.title} · ${sc.scene}`, labelOf: k => `${k} · ${rlabel(sc, k)}` });
+/* 전체 장면 미리보기: 같은 합성 엔진을 녹화 없이 화면·스피커로 재생 */
+function compositePreview(p, layout = 'cut') {
+  sheet(`<div class="between"><p class="t3">전체 장면 미리보기</p><button class="icbtn" data-close aria-label="닫기">${ico('close', 's20')}</button></div>
+    <div class="seg" role="tablist" id="clay">${Object.entries(SM_FX.LAYOUTS).map(([k, v]) => `<button data-lay="${k}" class="${k === layout ? 'on' : ''}">${v.n}</button>`).join('')}</div>
+    <div class="cmpstage"><canvas id="cvs"></canvas></div>
+    <p class="mic" id="cpos">재생을 누르면 대사 순서대로 재생돼요. 한 번에 한 배역의 목소리만 나와요.</p><div class="row"><button class="btn sm" id="cplay">${ico('play', 's18')} 재생</button><button class="btn sm ghost" id="cstop">정지</button></div>`, {
+    onMount: (el, close) => {
+      let ctl = null; let lay = layout;
+      const stop = () => { if (ctl) { ctl.aborted = true; ctl = null; } };
+      const obs = new MutationObserver(() => { if (!el.isConnected) { stop(); obs.disconnect(); } }); obs.observe(document.body, { childList: true, subtree: true });
+      $$('[data-lay]', el).forEach(b => b.onclick = () => { stop(); lay = b.dataset.lay; $$('[data-lay]', el).forEach(x => x.classList.toggle('on', x === b)); });
+      $('#cstop', el).onclick = stop;
+      $('#cplay', el).onclick = async () => {
+        stop(); const me = ctl = { aborted: false };
+        const plan = await compositePlan(p); const pos = $('#cpos', el);
+        const r = await SM_FX.runComposite({ ...plan, ...cmpOpts(plan.sc, p), layout: lay, record: false, canvas: $('#cvs', el), signal: me, onProg: (x, i, n, it) => { pos.textContent = `${i}/${n} · ${rlabel(plan.sc, it.role)}${it.blob ? '' : ' · 촬영 안 된 대사'}`; } });
+        if (!r.aborted && pos.isConnected) pos.textContent = '재생 완료';
       };
-      $('#cplay', el).onclick = () => { i = -1; step(); };
-      step();
     }
   });
-}
-function wrapText(g, text, maxW) {
-  const out = []; let line = '';
-  for (const ch of String(text)) { const t = line + ch; if (g.measureText(t).width > maxW && line) { out.push(line); line = ch.trimStart(); } else line = t; }
-  if (line) out.push(line); return out;
-}
-async function renderComposite(p, box, onProg) {
-  const { sc, items } = await compositePlan(p);
-  if (!items.some(x => x.blob)) throw new Error('촬영된 영상이 없어요');
-  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('이 브라우저는 영상 합성을 지원하지 않아요');
-  const W = 720, H = 1280; const c = document.createElement('canvas'); c.width = W; c.height = H; c.className = 'cmpcanvas'; box && box.appendChild(c);
-  const g = c.getContext('2d');
-  const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); try { await ac.resume(); } catch {}
-  const dest = ac.createMediaStreamDestination();
-  const v = document.createElement('video'); v.playsInline = true; v.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0'; document.body.appendChild(v);
-  const node = ac.createMediaElementSource(v); node.connect(dest);
-  const osc = ac.createOscillator(); const gz = ac.createGain(); gz.gain.value = 0; osc.connect(gz); gz.connect(dest); osc.start();
-  const stream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-  const mime = pickMime(); let rec; try { rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); } catch { rec = new MediaRecorder(stream); }
-  const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-  let cur = null;
-  const FONT = '"Noto Sans KR", -apple-system, sans-serif';
-  const draw = () => {
-    g.fillStyle = '#0B0A0D'; g.fillRect(0, 0, W, H);
-    const it = cur;
-    if (it && it.blob && v.readyState >= 2 && v.videoWidth) { const s = Math.max(W / v.videoWidth, H / v.videoHeight); const dw = v.videoWidth * s, dh = v.videoHeight * s; g.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh); }
-    else if (it && !it.blob) { const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#25242A'); gr.addColorStop(1, '#0B0A0D'); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.fillStyle = '#7D7984'; g.font = `500 26px ${FONT}`; g.textAlign = 'center'; g.fillText('아직 촬영되지 않은 대사', W / 2, H / 2 - 40); g.textAlign = 'left'; }
-    const sh = g.createLinearGradient(0, H * 0.62, 0, H); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.8)'); g.fillStyle = sh; g.fillRect(0, H * 0.62, W, H * 0.38);
-    const th = g.createLinearGradient(0, 0, 0, 140); th.addColorStop(0, 'rgba(0,0,0,.55)'); th.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = th; g.fillRect(0, 0, W, 140);
-    g.fillStyle = '#F6F5F6'; g.font = `600 24px ${FONT}`; g.fillText('SCENE MATE', 36, 60); g.fillStyle = '#B9B5BC'; g.font = `500 22px ${FONT}`; g.fillText(`${sc.title} · ${sc.scene}`.slice(0, 34), 36, 94);
-    if (it) {
-      const col = ROLE_HEX[it.role] || '#B7A4FA'; const name = rlabel(sc, it.role);
-      g.font = `700 26px ${FONT}`; const nw = g.measureText(name).width + 56;
-      let y = H - 90; let lines = [];
-      if (it.text) { g.font = `700 40px ${FONT}`; lines = wrapText(g, it.text, W - 72).slice(0, 3); y = H - 70 - lines.length * 54; }
-      g.fillStyle = col + '33'; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); (g.roundRect ? g.roundRect(36, y - 40, nw, 48, 24) : g.rect(36, y - 40, nw, 48)); g.fill(); g.stroke();
-      g.fillStyle = col; g.beginPath(); g.arc(60, y - 16, 7, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#F6F5F6'; g.font = `700 26px ${FONT}`; g.fillText(name, 76, y - 7);
-      g.font = `700 40px ${FONT}`; lines.forEach((ln, j) => { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(ln, 38, y + 62 + j * 54); g.fillStyle = '#F6F5F6'; g.fillText(ln, 36, y + 60 + j * 54); });
-    }
-  };
-  const iv = setInterval(draw, 33);
-  rec.start(500);
-  const total = items.reduce((a, x) => a + x.dur, 0); let done = 0;
-  try {
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i]; cur = it;
-      if (it.blob) {
-        const u = URL.createObjectURL(it.blob); v.src = u;
-        await new Promise(res => { let ok = false; const fin = () => { if (ok) return; ok = true; clearTimeout(to); res(); }; const to = setTimeout(fin, (it.dur + 3) * 1000); v.onended = fin; v.onerror = fin; v.play().catch(fin); });
-        URL.revokeObjectURL(u);
-      } else { draw(); await new Promise(r => setTimeout(r, it.dur * 1000)); }
-      done += it.dur; onProg && onProg(Math.min(1, done / total), i + 1, items.length);
-    }
-    await new Promise(r => setTimeout(r, 300));
-  } finally { clearInterval(iv); }
-  const out = await new Promise(res => { rec.onstop = () => res(new Blob(chunks, { type: rec.mimeType || mime || 'video/webm' })); try { rec.stop(); } catch { res(new Blob(chunks)); } });
-  try { osc.stop(); } catch {} v.remove(); try { ac.close(); } catch {} stream.getTracks().forEach(t => t.stop()); c.remove();
-  return { blob: out, dur: total };
 }
 function myPostDetail(p) {
   const sc = scene(p.sceneId); if (!sc) return go('collab');
   const st = myStatus(p); const [lbl, tone] = MST[st]; const rs = postRoleStates(p);
-  const cmpOK = p.composite && p.composite.sig === takesSig(p);
-  const filledN = rs.filter(x => x.t).length;
-  const roleRow = x => `<div class="card row" style="${rc(x.k)}"><span class="rav">${esc(x.r.name[0])}</span><div class="grow"><p class="bm" style="font-weight:700">${esc(x.r.name)}${x.k === p.myRole ? ' <span class="mic">· 내 배역</span>' : ''}</p><p class="mic">${x.st === 'done' ? `촬영 완료 · 대사 ${x.need ? `${x.got}/${x.need}` : '전체'} · ${fmt(x.t.dur)} · ${ago(x.t.at)}` : x.st === 'partial' ? `일부 촬영 · 대사 ${x.got}/${x.need}` : `촬영 가능 · 대사 ${x.need || '자유'}${x.need ? '줄' : ''}`}</p></div>
-    ${x.st === 'done' ? `<button class="btn sm outline" style="width:auto" data-shoot="${p.id}:${x.k}">다시 촬영</button>` : x.st === 'partial' ? `<button class="btn sm" style="width:auto" data-shoot="${p.id}:${x.k}">이어서 촬영</button>` : `<button class="btn sm" style="width:auto" data-shoot="${p.id}:${x.k}">이 배역 촬영하기</button>`}</div>`;
+  const filledN = rs.filter(x => x.t).length; const ls = lastShot(p);
+  const LAY = SM_FX.LAYOUTS;
+  const cmpRow = k => { const c = p.composites && p.composites[k]; const ok = cmpValid(p, k);
+    return `<div class="cmprow"><div class="between"><p class="lbl">${LAY[k].n}</p>${ok ? `<span class="tag ok">${fmt(c.dur)} · ${(c.size / 1048576).toFixed(1)}MB · ${dstr(c.at)}</span>` : c ? '<span class="tag warn">배역 영상이 바뀜 · 다시 만들기 필요</span>' : '<span class="tag">아직 안 만듦</span>'}</div>
+      ${ok ? `<div class="preview"><video data-cv="${k}" controls playsinline></video></div>` : ''}
+      <div class="row" style="gap:6px">${ok ? `<button class="btn sm ghost" data-cdl="${k}">${ico('save', 's16')} 내려받기</button>` : ''}<button class="btn sm ${ok ? 'outline' : ''}" data-cmk="${k}" ${st === 'done' ? '' : 'disabled'}>${ok ? '다시 만들기' : `${ico('film', 's16')} 만들기`}</button></div></div>`; };
   view.innerHTML = `<div class="stack" style="gap:18px">
-    <div class="page-head"><button class="icbtn" id="pb" aria-label="뒤로">${ico('back', 's20')}</button><span class="tag ${tone}">${lbl}</span></div>
-    <div><p class="ovl" style="color:var(--t3)">${esc(sc.title)} · ${sc.type} · ${sc.genre}</p><h1 class="t1">${esc(sc.scene)}</h1><p class="cap">등록 ${dstr(p.at)} · 최근 수정 ${ago(p.updated || p.at)} · ${recruitLabel(p)}</p></div>
-    <div class="rtiles big">${rs.map(x => roleTile(p, sc, x)).join('')}</div>
+    <div class="page-head"><button class="icbtn" id="pb" aria-label="뒤로">${ico('back', 's20')}</button><div class="row" style="gap:6px">${visTag(p)}<span class="tag ${tone}">${lbl}</span></div></div>
+    <div class="row" style="align-items:flex-start;gap:14px"><div class="poster" style="width:72px;height:96px;flex:none;${posterStyle(sc)}"></div><div class="grow"><p class="ovl" style="color:var(--t3)">${esc(sc.title)} · ${sc.type} · ${sc.genre}</p><h1 class="t2" style="margin:2px 0">${esc(sc.scene)}</h1><p class="mic">등록 ${dstr(p.at)} · 마지막 촬영 ${ls ? dstr(ls) : '없음'} · 모집 ID ${esc(p.id)}</p></div></div>
+    <p class="cap">${recruitLabel(p)}</p>
     ${progressHTML(p)}
-    <div class="stack" style="gap:8px"><h2 class="lbl muted">배역별 촬영</h2>${rs.map(roleRow).join('')}<p class="mic">같은 계정으로도 모든 배역을 직접 촬영할 수 있어요. 촬영된 배역 영상은 상대역 차례에 자동으로 재생돼요.</p></div>
-    <div class="card stack" style="gap:12px" id="cmpbox"><div class="between"><p class="lbl">${ico('film', 's18')} 합성 영상</p>${cmpOK ? `<span class="tag ok">${fmt(p.composite.dur)} · ${(p.composite.size / 1048576).toFixed(1)}MB</span>` : p.composite ? '<span class="tag warn">배역 영상이 바뀜</span>' : ''}</div>
-      ${st === 'done' ? (cmpOK ? `<div class="preview"><video id="cmpv" controls playsinline></video></div><p class="mic">${dstr(p.composite.at)}에 만든 합성 영상 · 이 기기에만 저장돼요</p><div class="row"><button class="btn sm ghost" id="cdl">${ico('save', 's18')} 내려받기</button><button class="btn sm outline" id="cmk">다시 만들기</button></div>`
-        : `<p class="cap">모든 배역 촬영이 끝났어요. 대본 순서대로 배역별 영상을 이어 붙여 하나의 영상으로 만들어요.${p.composite ? ' 배역 영상이 바뀌어 다시 만들어야 해요.' : ''}</p><div class="row"><button class="btn sm ghost" id="cpv">${ico('play', 's18')} 미리보기</button><button class="btn sm" id="cmk">${ico('film', 's18')} 합성 영상 만들기</button></div>`)
-        : `<p class="cap">모든 배역이 촬영되면 합성 영상을 만들 수 있어요. 비어 있는 배역: ${rs.filter(x => x.st !== 'done').map(x => esc(x.r.name)).join(', ')}</p>${filledN ? `<button class="btn sm ghost" id="cpv">${ico('play', 's18')} 지금까지 촬영분 미리보기</button>` : ''}`}
+    <div class="stack" style="gap:10px"><h2 class="lbl muted">배역별 촬영 상태</h2>${rs.map(x => roleCard(p, sc, x)).join('')}<p class="mic">같은 계정으로도 모든 배역을 직접 촬영할 수 있어요. 촬영된 배역의 영상과 목소리는 상대역 차례에 그대로 재생되고, 새로 찍는 배역만 이 모집에 추가돼요.</p></div>
+    <div class="card stack" style="gap:14px" id="cmpbox"><div class="between"><p class="lbl">${ico('film', 's18')} A·B 합성 영상</p>${filledN ? `<button class="btn sm ghost" style="width:auto" id="cpv">${ico('play', 's16')} 전체 장면 미리보기</button>` : ''}</div>
+      <p class="cap">${st === 'done' ? '대사 순서대로 각 배역의 실제 촬영 구간을 이어 붙여요. 한 번에 말하는 배역 한 명의 소리만 들어가 목소리가 겹치지 않아요.' : `모든 배역이 촬영되면 합성 영상을 만들 수 있어요. 남은 배역: ${rs.filter(x => x.st !== 'done').map(x => esc(x.r.name)).join(', ')}`}</p>
+      ${Object.keys(LAY).map(cmpRow).join('')}
       <div id="cprog"></div></div>
-    <div class="card"><div class="row" style="margin-bottom:8px"><span class="avs">${esc(p.host[0])}</span><p class="lbl">${esc(p.host)} (나)</p><span class="mic" style="margin-left:auto">${st === 'done' ? '모집 종료' : p.draft ? '게시 전' : `모집 기간 ${p.due}일`}</span></div><p class="cap" style="color:var(--t1)">${esc(p.note) || '모집 안내가 없어요'}</p></div>
+    <div class="card"><div class="row" style="margin-bottom:8px"><span class="avs">${esc(p.host[0])}</span><p class="lbl">${esc(p.host)} (나)</p><span class="mic" style="margin-left:auto">${p.visibility === 'private' ? '비공개' : st === 'done' ? '모집 종료' : p.draft ? '등록 전' : `모집 기간 ${p.due}일`}</span></div><p class="cap" style="color:var(--t1)">${esc(p.note) || '모집 안내가 없어요'}</p></div>
     ${DEMO_BANNER}
-    <div class="row">${p.draft ? `<button class="btn" id="ppub">모집 게시하기</button>` : ''}<button class="btn ghost" id="pedit2">${ico('settings', 's18')} 모집 수정</button><button class="btn danger" id="pdel2">${ico('trash', 's18')} 삭제</button></div>
+    <div class="row">${p.draft ? `<button class="btn" id="ppub">등록하기</button>` : ''}<button class="btn ghost" id="pedit2">${ico('settings', 's18')} 모집 수정</button><button class="btn danger" id="pdel2">${ico('trash', 's18')} 삭제</button></div>
     <a class="btn ghost" href="#scene-${sc.id}">장면 영상과 극중 배역 보기</a></div>`;
-  const refresh = () => myPostDetail(myPost(p.id));
+  const refresh = () => { const q = myPost(p.id); if (q && location.hash === '#post-' + p.id) myPostDetail(q); };
   $('#pb').onclick = () => history.length > 1 ? history.back() : (collabTab = 'mine', go('collab'));
   bindMyPosts(view, refresh);
   $('#pedit2').onclick = () => editPostSheet(p, refresh);
   $('#pdel2').onclick = () => deletePost(p, refresh);
-  $('#ppub') && ($('#ppub').onclick = () => { p.draft = false; p.updated = Date.now(); Object.values(p.takes || {}).forEach(id => { const t = takeById(id); if (t && t.status === 'draft') t.status = 'saved'; }); save(); toast('모집을 게시했어요 (이 기기에만 표시)'); refresh(); });
+  $('#ppub') && ($('#ppub').onclick = () => { p.draft = false; p.updated = Date.now(); Object.values(p.takes || {}).forEach(id => { const t = takeById(id); if (t && t.status === 'draft') t.status = 'saved'; }); save(); toast('내 모집에 등록했어요'); refresh(); });
   $('#cpv') && ($('#cpv').onclick = () => compositePreview(p));
-  let cmpURL = null;
-  if (cmpOK) idb.get(p.composite.key).then(b => { const v = $('#cmpv'); if (!v) return; if (!b) { v.parentElement.outerHTML = '<p class="cap" style="color:var(--warn)">합성 영상 파일을 찾을 수 없어요. 다시 만들어 주세요.</p>'; return; } cmpURL = URL.createObjectURL(b); v.src = cmpURL; }).catch(() => {});
-  $('#cdl') && ($('#cdl').onclick = () => { if (!cmpURL) return toast('영상을 불러오는 중이에요'); const a = document.createElement('a'); a.href = cmpURL; a.download = `scenemate-collab-${sc.id}.${(p.composite.type || '').includes('mp4') ? 'mp4' : 'webm'}`; document.body.appendChild(a); a.click(); a.remove(); });
+  const urls = {};
+  Object.keys(LAY).filter(k => cmpValid(p, k)).forEach(k => idb.get(p.composites[k].key).then(b => { const v = $(`[data-cv="${k}"]`); if (!v) return; if (!b) { v.parentElement.outerHTML = '<p class="cap" style="color:var(--warn)">합성 영상 파일을 찾을 수 없어요. 다시 만들어 주세요.</p>'; return; } urls[k] = URL.createObjectURL(b); v.src = urls[k]; }).catch(() => {}));
+  $$('[data-cdl]').forEach(b => b.onclick = () => { const k = b.dataset.cdl; if (!urls[k]) return toast('영상을 불러오는 중이에요'); const a = document.createElement('a'); a.href = urls[k]; a.download = `scenemate-${sc.id}-${k}.${(p.composites[k].type || '').includes('mp4') ? 'mp4' : 'webm'}`; document.body.appendChild(a); a.click(); a.remove(); });
   let rendering = false;
-  $('#cmk') && ($('#cmk').onclick = async () => {
-    if (rendering) return; rendering = true;
+  $$('[data-cmk]').forEach(btn => btn.onclick = async () => {
+    if (rendering) return; rendering = true; const k = btn.dataset.cmk;
     const prog = $('#cprog'); $$('#cmpbox button').forEach(b => { b.disabled = true; });
-    prog.innerHTML = `<div class="stack" style="gap:8px"><p class="cap">합성하는 중이에요. 실제 길이만큼 재생하며 만들기 때문에 화면을 켜 둔 채 기다려 주세요.</p><div class="pbar"><i id="cpb" style="width:0%"></i></div><p class="mic" id="cpt">준비 중…</p></div>`;
+    prog.innerHTML = `<div class="stack" style="gap:8px"><p class="cap">${LAY[k].n} 영상을 만드는 중이에요. 실제 길이만큼 재생하며 만들기 때문에 화면을 켜 둔 채 기다려 주세요.</p><div class="cmpstage small"><canvas id="cmkc"></canvas></div><div class="pbar"><i id="cpb" style="width:0%"></i></div><p class="mic" id="cpt">준비 중…</p></div>`;
     try {
-      const { blob, dur } = await renderComposite(p, prog, (r, i, n) => { const b = $('#cpb'); if (b) b.style.width = Math.round(r * 100) + '%'; const t = $('#cpt'); if (t) t.textContent = `구간 ${i}/${n} 합성 완료`; });
-      if (!blob.size) throw new Error('합성 결과가 비어 있어요');
-      if (p.composite) { try { await idb.del(p.composite.key); } catch {} }
-      const key = `cmp_${p.id}_${Date.now().toString(36)}`;
+      const plan = await compositePlan(p);
+      if (!plan.items.some(x => x.blob)) throw new Error('촬영된 영상 파일을 찾을 수 없어요');
+      if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('이 브라우저는 영상 합성을 지원하지 않아요');
+      const { blob, dur } = await SM_FX.runComposite({ ...plan, ...cmpOpts(plan.sc, p), layout: k, record: true, canvas: $('#cmkc'), onProg: (r, i, n) => { const b = $('#cpb'); if (b) b.style.width = Math.round(r * 100) + '%'; const t = $('#cpt'); if (t) t.textContent = `구간 ${i}/${n} 합성 완료`; } });
+      if (!blob || !blob.size) throw new Error('합성 결과가 비어 있어요');
+      const old = p.composites && p.composites[k]; if (old) { try { await idb.del(old.key); } catch {} }
+      const key = `cmp_${p.id}_${k}_${Date.now().toString(36)}`;
       await idb.put(key, blob);
-      p.composite = { key, at: Date.now(), dur: Math.round(dur), size: blob.size, type: blob.type, sig: takesSig(p) }; p.updated = Date.now(); save();
-      toast('합성 영상을 만들었어요 · 협업 완료'); if (location.hash === '#post-' + p.id) refresh();
+      p.composites = { ...(p.composites || {}), [k]: { key, at: Date.now(), dur: Math.round(dur), size: blob.size, type: blob.type, sig: takesSig(p), layout: k } }; p.updated = Date.now(); save();
+      toast(`${LAY[k].n} 영상을 저장했어요`); refresh();
     } catch (e) {
-      rendering = false; $$('#cmpbox button').forEach(b => { b.disabled = false; });
-      prog.innerHTML = `<div class="notice err">${ico('alert', 's20')}<div><b>합성하지 못했어요.</b><br>${esc(e && e.message || '알 수 없는 오류')} · ‘미리보기’로 이어 보기는 계속 쓸 수 있어요.</div></div>`;
+      rendering = false; $$('#cmpbox button').forEach(b => { b.disabled = false; }); $$('[data-cmk]').forEach(b => { b.disabled = myStatus(p) !== 'done'; });
+      prog.innerHTML = `<div class="notice err">${ico('alert', 's20')}<div><b>합성하지 못했어요.</b><br>${esc(e && e.message || '알 수 없는 오류')} · ‘전체 장면 미리보기’는 계속 쓸 수 있어요.</div></div>`;
     }
   });
-  cleanup = () => { cmpURL && setTimeout(() => URL.revokeObjectURL(cmpURL), 1000); };
+  cleanup = () => { setTimeout(() => Object.values(urls).forEach(u => URL.revokeObjectURL(u)), 1000); };
+}
+function lockedPost() {
+  view.innerHTML = `<div class="stack" style="gap:18px"><div class="page-head"><button class="icbtn" id="pb" aria-label="뒤로">${ico('back', 's20')}</button><span></span></div>
+    ${emptyBox('lock', '볼 수 없는 모집이에요', '비공개(나만 보기) 모집이거나 임시 저장된 글이라, 작성한 계정에서만 볼 수 있어요.', '#collab', '협업으로 돌아가기')}</div>`;
+  $('#pb').onclick = () => go('collab');
 }
 
 let collabTab = 'join', collabF = '전체';
 routes.collab = () => {
-  const posts = allPosts().filter(p => !p.mine || ['recruit', 'progress'].includes(myStatus(myPost(p.id))));
+  // 참여 피드: 내 글은 '공개'인 것만, 다른 계정의 글은 allPosts 에서 이미 공개 글만 포함
+  const posts = allPosts().filter(p => !p.mine || (p.visibility === 'public' && ['recruit', 'progress'].includes(myStatus(myPost(p.id)))));
   const waiting = posts.filter(p => p.open.length).length;
   const F = { 전체: () => true, '마감 임박': p => p.open.length && p.due <= 2, '드라마': p => scene(p.sceneId).type === '드라마', '영화': p => scene(p.sceneId).type === '영화', '신청한 글': p => appFor(p.id) };
   view.innerHTML = `<div class="stack" style="gap:18px">
     <div class="page-head"><h1 class="t1">협업</h1><div class="row" style="gap:8px"><a class="icbtn" href="#write" aria-label="모집 글 작성">${ico('plus', 's20')}</a><button class="icbtn" id="cbell" aria-label="알림">${ico('bell', 's20')}</button></div></div>
-    <div class="seg" role="tablist"><button class="${collabTab === 'join' ? 'on' : ''}" data-ct="join" role="tab">참여하기</button><button class="${collabTab === 'mine' ? 'on' : ''}" data-ct="mine" role="tab">내 모집 ${S.myPosts.length}</button></div>
+    <div class="seg" role="tablist"><button class="${collabTab === 'join' ? 'on' : ''}" data-ct="join" role="tab">참여하기</button><button class="${collabTab === 'mine' ? 'on' : ''}" data-ct="mine" role="tab">내 모집 ${ownPosts().length}</button></div>
     ${DEMO_BANNER}
     <div id="cbody"></div></div>`;
   $$('[data-ct]').forEach(b => b.onclick = () => { collabTab = b.dataset.ct; routes.collab(); });
@@ -1270,7 +1479,8 @@ routes.collab = () => {
   }
 };
 routes.post = id => {
-  const p = allPosts().find(x => x.id === id); if (!p) return go('collab');
+  const p = allPosts().find(x => x.id === id);
+  if (!p) return anyPost(id) ? lockedPost() : go('collab'); // 다른 계정의 비공개·임시 저장 글은 주소로도 열 수 없다
   if (p.mine) return myPostDetail(myPost(id));
   const sc = scene(p.sceneId); const a = appFor(p.id); const [lbl, tone] = postStatus(p);
   view.innerHTML = `<div class="stack" style="gap:18px">
@@ -1317,6 +1527,7 @@ routes.write = () => {
         <label class="field"><span>장면</span><select id="wsc">${D.works.filter(w => clipsOf(w.id).some(c => c.people > 1)).map(w => `<optgroup label="${esc(w.title)}">${clipsOf(w.id).filter(c => c.people > 1).map(c => `<option value="${c.id}" ${c.id === sc.id ? 'selected' : ''}>${esc(c.scene)}</option>`).join('')}</optgroup>`).join('')}</select></label>
         <div class="field"><span>내가 맡을 배역</span><div class="grid2">${sc.roles.map(r => `<button type="button" class="rcard ${mine === r.k ? 'on' : ''}" style="${rc(r.k)};min-height:96px" data-mr="${r.k}"><span class="chk">${ico('check', 's16')}</span><span class="rav">${esc(r.name[0])}</span><span class="lbl">${esc(r.name)}</span></button>`).join('')}</div></div>
         <div class="field"><span>모집할 배역</span>${others.map(r => `<label class="check" style="${rc(r.k)}"><input type="checkbox" name="open" value="${r.k}" checked><span class="rlabel"><i class="rdot"></i>${esc(r.name)}</span><span class="mic" style="margin-left:auto">${esc(r.desc)}</span></label>`).join('')}</div>
+        <label class="field"><span>공개 범위</span><select id="wvis"><option value="private">🔒 나만 보기 (내 모집에서만)</option><option value="public" selected>공개 상대역 모집</option></select></label>
         <label class="field"><span>모집 기간</span><select id="wdue"><option value="1">1일</option><option value="3" selected>3일</option><option value="7">7일</option></select></label>
         <label class="field"><span>모집 안내</span><textarea id="wnote" maxlength="200" placeholder="원하는 톤, 촬영 방식 등을 적어 주세요"></textarea></label>
         <p class="mic">영상 없이 먼저 모집 글을 올리면, 내 배역도 ‘촬영 가능’ 상태로 표시되고 내 모집에서 언제든 촬영할 수 있어요.</p>
@@ -1328,9 +1539,9 @@ routes.write = () => {
     const submit = draft => {
       const open = $$('input[name=open]:checked').map(i => i.value);
       const note = $('#wnote').value.trim();
-      if (!draft && !open.length) { toast('모집할 배역을 하나 이상 선택해 주세요'); return; }
-      if (!draft && !note) { toast('모집 안내를 입력해 주세요'); $('#wnote').focus(); return; }
-      const p = createPost(sc, mine, null, { mode: open.length ? 'recruit' : 'self', draft });
+      if (!draft && !open.length && $('#wvis').value === 'public') { toast('모집할 배역을 하나 이상 선택해 주세요'); return; }
+      if (!draft && !note && $('#wvis').value === 'public') { toast('모집 안내를 입력해 주세요'); $('#wnote').focus(); return; }
+      const p = createPost(sc, mine, null, { visibility: $('#wvis').value, draft });
       p.due = +$('#wdue').value; if (note) p.note = note; save();
       collabTab = 'mine'; toast(draft ? '내 모집에 임시 저장했어요' : '모집 글을 게시했어요 (이 기기에만 표시)'); go('post-' + p.id);
     };
@@ -1344,27 +1555,28 @@ routes.write = () => {
 routes.my = sub => {
   if (sub && MY[sub]) return MY[sub]();
   const practiced = Object.values(S.progress).reduce((a, p) => a + (p.practiced || 0), 0);
-  const saved = S.takes.filter(t => t.status === 'saved').length, drafts = S.takes.filter(t => t.status === 'draft').length + Object.keys(S.progress).length;
+  const saved = ownTakes().filter(t => t.status === 'saved').length, drafts = ownTakes().filter(t => t.status === 'draft').length + Object.keys(S.progress).length;
   view.innerHTML = `<div class="stack" style="gap:20px">
     <div class="page-head"><h1 class="t1">마이</h1><div class="row" style="gap:8px"><a class="icbtn" href="#settings" aria-label="설정">${ico('settings', 's20')}</a></div></div>
-    <div class="prof"><div class="av">${esc(S.profile.name.slice(-2, -1) || S.profile.name[0])}</div><div class="grow"><p class="t2">${esc(S.profile.name)}</p><p class="mic">@harin.acts · 데모 프로필</p><p class="cap">${esc(S.profile.bio)}</p></div></div>
+    <div class="prof"><div class="av">${esc(S.profile.name.slice(-2, -1) || S.profile.name[0])}</div><div class="grow"><p class="t2">${esc(S.profile.name)}</p><p class="mic">로컬 계정 ${esc(S.userId)} · <a href="#settings" style="text-decoration:underline">계정 전환</a></p><p class="cap">${esc(S.profile.bio)}</p></div></div>
     <div class="row"><button class="btn ghost sm" id="pedit">프로필 편집</button><a class="btn sm" href="#my-takes">${ico('film', 's18')} 내 테이크</a></div>
-    <div class="grid3"><div class="stat"><b>${practiced}</b><span class="mic">연습 완료</span></div><div class="stat"><b>${saved}</b><span class="mic">저장 테이크</span></div><div class="stat"><b>${S.apps.length + S.myPosts.length}</b><span class="mic">협업</span></div></div>
+    <div class="grid3"><div class="stat"><b>${practiced}</b><span class="mic">연습 완료</span></div><div class="stat"><b>${saved}</b><span class="mic">저장 테이크</span></div><div class="stat"><b>${S.apps.length + ownPosts().length}</b><span class="mic">협업</span></div></div>
     <div class="menu">
       <a href="#my-drafts">${ico('clock', 's20')}임시 저장 · 진행 중<span class="n">${drafts}</span>${ico('chev', 's18')}</a>
       <a href="#my-takes">${ico('film', 's20')}촬영 테이크<span class="n">${saved}</span>${ico('chev', 's18')}</a>
       <a href="#my-collab">${ico('users', 's20')}협업 참여 내역<span class="n">${S.apps.length}</span>${ico('chev', 's18')}</a>
-      <a href="#my-recruits">${ico('userPlus', 's20')}내 모집<span class="n">${S.myPosts.length}</span>${ico('chev', 's18')}</a>
+      <a href="#my-recruits">${ico('userPlus', 's20')}내 모집<span class="n">${ownPosts().length}</span>${ico('chev', 's18')}</a>
       <a href="#my-saved">${ico('bookmark', 's20')}저장한 장면 · 대본<span class="n">${S.bookmarks.length}</span>${ico('chev', 's18')}</a>
       <a href="#settings">${ico('settings', 's20')}설정 · 데이터 관리<span class="n"></span>${ico('chev', 's18')}</a>
     </div>
     <p class="mic">기록은 이 기기 브라우저에 저장되어 새로고침 후에도 유지돼요.</p></div>`;
-  $('#pedit').onclick = () => sheet(`<h2 class="t3">프로필 편집</h2><label class="field"><span>이름</span><input id="pn" maxlength="12" value="${esc(S.profile.name)}"></label><label class="field"><span>소개</span><input id="pbio" maxlength="40" value="${esc(S.profile.bio)}"></label><div class="row"><button class="btn ghost" data-close>취소</button><button class="btn" id="pok">저장</button></div>`, { onMount: (el, close) => { $('#pok', el).onclick = () => { const n = $('#pn', el).value.trim(); if (!n) { toast('이름을 입력해 주세요'); return; } S.profile = { name: n, bio: $('#pbio', el).value.trim() }; save(); close(); routes.my(); toast('프로필을 저장했어요'); }; } });
+  $('#pedit').onclick = () => sheet(`<h2 class="t3">프로필 편집</h2><label class="field"><span>이름</span><input id="pn" maxlength="12" value="${esc(S.profile.name)}"></label><label class="field"><span>소개</span><input id="pbio" maxlength="40" value="${esc(S.profile.bio)}"></label><div class="row"><button class="btn ghost" data-close>취소</button><button class="btn" id="pok">저장</button></div>`, { onMount: (el, close) => { $('#pok', el).onclick = () => { const n = $('#pn', el).value.trim(); if (!n) { toast('이름을 입력해 주세요'); return; } S.profile = { name: n, bio: $('#pbio', el).value.trim() }; const u = curUser(); u.name = n; u.profile = { ...S.profile }; ownPosts().forEach(p => { p.host = n; }); save(); close(); routes.my(); toast('프로필을 저장했어요'); }; } });
 };
 const subHead = t => `<div class="page-head"><a class="icbtn" href="#my" aria-label="마이로">${ico('back', 's20')}</a><h1 class="t3">${t}</h1><span style="width:44px"></span></div>`;
-const takeRow = t => { const sc = scene(t.sceneId); return sc ? `<div class="take" data-t="${t.id}"><div class="th">${t.thumb ? `<img src="${t.thumb}" alt="" style="position:absolute;inset:0">` : `<div class="poster" style="position:absolute;inset:0;${posterStyle(sc)}"></div>`}<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff">${ico('play', 's20')}</span></div><div class="grow"><p class="bm" style="font-weight:700">${esc(sc.title)}</p><p class="rlabel" style="${rc(t.role)}"><i class="rdot"></i>${esc(rlabel(sc, t.role))}</p><p class="mic">${fmt(t.dur)} · ${(t.size / 1048576).toFixed(1)}MB · ${ago(t.at)}</p>${t.postId && myPost(t.postId) ? `<span class="tag purple" style="margin-top:4px">내 모집 · ${MST[myStatus(myPost(t.postId))][0]}</span>` : ''}</div><button class="icbtn" data-play="${t.id}" aria-label="재생">${ico('eye', 's20')}</button></div>` : ''; };
+const takeRow = t => { const sc = scene(t.sceneId); return sc ? `<div class="take" data-t="${t.id}"><div class="th">${t.thumb ? `<img src="${t.thumb}" alt="" style="position:absolute;inset:0">` : `<div class="poster" style="position:absolute;inset:0;${posterStyle(sc)}"></div>`}<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff">${ico('play', 's20')}</span></div><div class="grow"><p class="bm" style="font-weight:700">${esc(sc.title)}</p><p class="rlabel" style="${rc(t.role)}"><i class="rdot"></i>${esc(rlabel(sc, t.role))}</p><p class="mic">${fmt(t.dur)} · ${(t.size / 1048576).toFixed(1)}MB · ${ago(t.at)}${t.fx ? ' · ' + fxSummary(t.fx) : ''}</p>${t.postId && myPost(t.postId) ? `<span class="tag purple" style="margin-top:4px">내 모집 · ${MST[myStatus(myPost(t.postId))][0]}${myPost(t.postId).visibility === 'private' ? ' · 🔒' : ''}</span>` : ''}</div><button class="icbtn" data-play="${t.id}" aria-label="재생">${ico('eye', 's20')}</button></div>` : ''; };
 function bindTakes() { $$('[data-play]').forEach(b => b.onclick = () => { const t = takeById(b.dataset.play); t && openTake(t); }); }
 async function openTake(t) {
+  if (!t || t.ownerId !== S.userId) { toast('이 계정에서 볼 수 없는 영상이에요'); return; }
   {
     const sc = scene(t.sceneId);
     const keys = t.segs && t.segs.length ? t.segs.map(s => s.key) : [t.id];
@@ -1389,9 +1601,9 @@ async function openTake(t) {
 const emptyBox = (icon, t, d, href, cta) => `<div class="empty"><div class="ring">${ico(icon, 's28')}</div><p class="t3">${t}</p><p class="cap">${d}</p>${href ? `<a class="btn sm" style="width:auto" href="${href}">${cta}</a>` : ''}</div>`;
 const MY = {
   recruits: () => { view.innerHTML = `<div class="stack" style="gap:14px">${subHead('내 모집')}${DEMO_BANNER}${myPostsHTML()}<p class="mic">촬영 영상과 모집 정보는 이 기기 브라우저(IndexedDB·localStorage)에 저장돼 앱을 닫거나 링크로 다시 들어와도 유지돼요. 브라우저 데이터를 지우면 함께 지워져요.</p></div>`; bindMyPosts(view, MY.recruits); },
-  takes: () => { const list = S.takes.filter(t => t.status === 'saved'); view.innerHTML = `<div class="stack" style="gap:14px">${subHead('촬영 테이크')}${list.length ? list.map(takeRow).join('') : emptyBox('film', '저장한 테이크가 없어요', '촬영 후 ‘저장’을 누르면 여기에 모여요.', '#shoot', '촬영하러 가기')}<p class="mic">영상은 이 기기 브라우저(IndexedDB)에만 보관되며 업로드되지 않아요.</p></div>`; bindTakes(); },
+  takes: () => { const list = ownTakes().filter(t => t.status === 'saved'); view.innerHTML = `<div class="stack" style="gap:14px">${subHead('촬영 테이크')}${list.length ? list.map(takeRow).join('') : emptyBox('film', '저장한 테이크가 없어요', '촬영 후 ‘저장’을 누르면 여기에 모여요.', '#shoot', '촬영하러 가기')}<p class="mic">영상은 이 기기 브라우저(IndexedDB)에만 보관되며 업로드되지 않아요.</p></div>`; bindTakes(); },
   drafts: () => {
-    const takes = S.takes.filter(t => t.status === 'draft');
+    const takes = ownTakes().filter(t => t.status === 'draft');
     const prog = Object.entries(S.progress).filter(([id]) => scene(id));
     view.innerHTML = `<div class="stack" style="gap:14px">${subHead('임시 저장 · 진행 중')}
       <h2 class="lbl muted">임시 저장 테이크 ${takes.length}</h2>${takes.length ? takes.map(takeRow).join('') : '<p class="cap">임시 저장한 테이크가 없어요.</p>'}
@@ -1415,13 +1627,21 @@ routes.settings = () => {
     <h2 class="lbl muted">권한 상태</h2>
     <div class="menu" id="perm"><div style="padding:16px" class="cap">확인 중…</div></div>
     <div class="card cap">${ico('lock', 's16')} 카메라·마이크는 촬영 시작 버튼이나 음성 연습을 선택했을 때만 요청해요. 녹화물은 이 기기에만 저장되며 업로드·공개되지 않아요.</div>
+    <h2 class="lbl muted">계정 (이 브라우저)</h2>
+    <div class="card stack" style="gap:10px"><p class="lbl">현재 계정 · ${esc(S.profile.name)} <span class="mic">${esc(S.userId)}</span></p>
+      <label class="field"><span>계정 전환</span><select id="acsel">${S.users.map(u => `<option value="${u.id}" ${u.id === S.userId ? 'selected' : ''}>${esc(u.name)} (${esc(u.id)})</option>`).join('')}</select></label>
+      <button class="btn sm ghost" id="acnew">${ico('plus', 's18')} 테스트용 계정 추가</button>
+      <p class="mic">서버가 없는 데모라 계정은 이 브라우저 안에서만 구분돼요. 다른 계정으로 바꾸면 그 계정의 내 모집·테이크만 보이고, 다른 계정의 ‘나만 보기’ 모집은 목록과 주소 모두에서 열리지 않아요. 여러 기기 동기화와 서버 쪽 접근 제한은 로그인·저장 서버가 연결되어야 해요.</p></div>
     <h2 class="lbl muted">데이터</h2>
-    <div class="card cap">현재 테이크 ${S.takes.length}개 · 협업 신청 ${S.apps.length}건 · 내 모집 ${S.myPosts.length}개 · 저장한 장면 ${S.bookmarks.length}개</div>
+    <div class="card cap">현재 계정 테이크 ${ownTakes().length}개 · 협업 신청 ${S.apps.length}건 · 내 모집 ${ownPosts().length}개 · 저장한 장면 ${S.bookmarks.length}개</div>
     <button class="btn danger" id="reset">데모 데이터 초기화</button>
     <p class="mic">SCENE MATE 데모 · 협업 기능은 서버 없이 이 기기 브라우저에서만 동작해요. 하이라이트 영상은 YouTube 임베드로만 재생되며, 협업 사용자 이름은 데모용 예시예요.</p></div>`;
   $('#st-g').onchange = e => { S.settings.gesture = e.target.checked; save(); };
+  const switchTo = id => { const u = S.users.find(x => x.id === id); if (!u) return; S.userId = id; S.profile = { ...(u.profile || { name: u.name, bio: '' }) }; S.pick = null; save(); toast(`${u.name} 계정으로 전환했어요`); routes.settings(); };
+  $('#acsel').onchange = e => switchTo(e.target.value);
+  $('#acnew').onclick = () => { const u = newUser(`테스트 계정 ${S.users.length + 1}`); S.users.push(u); save(); switchTo(u.id); };
   $('#st-k').onchange = e => { S.settings.karaoke = e.target.checked; save(); };
-  $('#reset').onclick = () => confirmBox('데모 데이터를 초기화할까요?', '저장한 테이크 영상, 연습 기록, 협업 신청·모집 글, 북마크가 모두 지워지고 처음 상태로 돌아가요.', '초기화', async () => { try { await idb.clear(); } catch {} try { localStorage.removeItem(KEY); } catch {} S = fresh(); save(); toast('데모 데이터를 초기화했어요'); go('home'); }, true);
+  $('#reset').onclick = () => confirmBox('데모 데이터를 초기화할까요?', '저장한 테이크 영상, 연습 기록, 협업 신청·모집 글, 북마크가 모두 지워지고 처음 상태로 돌아가요.', '초기화', async () => { try { await idb.clear(); } catch {} try { localStorage.removeItem(KEY); } catch {} S = fresh(); ensureUser(); save(); toast('데모 데이터를 초기화했어요'); go('home'); }, true);
   (async () => {
     const q = async n => { try { return (await navigator.permissions.query({ name: n })).state; } catch { return 'unknown'; } };
     const L = { granted: ['허용됨', 'ok'], denied: ['거부됨', 'rec'], prompt: ['요청 전', ''], unknown: ['확인 불가', ''] };
