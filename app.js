@@ -49,19 +49,15 @@ const P = {
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17v.2"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   voice: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>',
-  aperture: '<circle cx="12" cy="12" r="9"/><path d="M12 3v6M20 8l-5 3M19 17l-5-3M12 21v-6M4 16l5-3M5 7l5 3"/>',
-  g_palm: '<path d="M7.2 11.5V5.5a1.3 1.3 0 0 1 2.6 0V11.5M10.2 11.5V4.3a1.3 1.3 0 0 1 2.6 0V11.5M13.2 11.5V5.3a1.3 1.3 0 0 1 2.6 0V11.5M15.9 11.5V7.3a1.3 1.3 0 0 1 2.6 0V11.5M7.2 11.5V15c0 3.6 2.3 6 5.6 6h.4c3.1 0 5.3-2.4 5.3-6v-3.5"/><path d="M4.6 17.5V11.5a1.3 1.3 0 0 1 2.6 0V17.5" transform="rotate(-32 7.2 17.5)"/>',
-  g_fist: '<path d="M7.2 11.5a1.3 1.3 0 0 1 2.6 0M10.2 11.5a1.3 1.3 0 0 1 2.6 0M13.2 11.5a1.3 1.3 0 0 1 2.6 0M15.9 11.5a1.3 1.3 0 0 1 2.6 0M7.2 11.5V15c0 3.6 2.3 6 5.6 6h.4c3.1 0 5.3-2.4 5.3-6v-3.5M7.2 14.2h4.6"/>',
-  g_victory: '<path d="M7.2 11.5V4.9a1.3 1.3 0 0 1 2.6 0V11.5" transform="rotate(-14 8.5 11.5)"/><path d="M10.2 11.5V4.5a1.3 1.3 0 0 1 2.6 0V11.5" transform="rotate(10 11.5 11.5)"/><path d="M13.2 11.5a1.3 1.3 0 0 1 2.6 0M15.9 11.5a1.3 1.3 0 0 1 2.6 0M7.2 11.5V15c0 3.6 2.3 6 5.6 6h.4c3.1 0 5.3-2.4 5.3-6v-3.5M7.2 14.2h4.6"/>',
-  g_thumbUp: '<path d="M7.2 11.5a1.3 1.3 0 0 1 2.6 0M10.2 11.5a1.3 1.3 0 0 1 2.6 0M13.2 11.5a1.3 1.3 0 0 1 2.6 0M15.9 11.5a1.3 1.3 0 0 1 2.6 0M7.2 11.5V15c0 3.6 2.3 6 5.6 6h.4c3.1 0 5.3-2.4 5.3-6v-3.5M7.2 12.2V4.9a1.3 1.3 0 0 0-2.6 0v8.4c0 .5.1 1 .3 1.4"/>',
-  g_pointUp: '<path d="M7.2 11.5V3.9a1.3 1.3 0 0 1 2.6 0V11.5M10.2 11.5a1.3 1.3 0 0 1 2.6 0M13.2 11.5a1.3 1.3 0 0 1 2.6 0M15.9 11.5a1.3 1.3 0 0 1 2.6 0M7.2 11.5V15c0 3.6 2.3 6 5.6 6h.4c3.1 0 5.3-2.4 5.3-6v-3.5M7.2 14.2h4.6"/>',
-  g_pointSwipe: '<path d="M7.2 11.5V3.9a1.3 1.3 0 0 1 2.6 0V11.5M10.2 11.5a1.3 1.3 0 0 1 2.6 0M13.2 11.5a1.3 1.3 0 0 1 2.6 0M15.9 11.5a1.3 1.3 0 0 1 2.6 0M7.2 11.5V15c0 3.6 2.3 6 5.6 6h.4c3.1 0 5.3-2.4 5.3-6v-3.5M7.2 14.2h4.6M4.4 4.6 2.6 6.4l1.8 1.8M12.6 4.6l1.8 1.8-1.8 1.8"/>',
-  g_ok: '<path d="M7.2 11.5c-1.6-.3-2.6-1.6-2.6-3.1a3 3 0 0 1 6 0c0 .9-.4 1.7-1.1 2.3M10.2 11.5V4.3a1.3 1.3 0 0 1 2.6 0V11.5M13.2 11.5V5.3a1.3 1.3 0 0 1 2.6 0V11.5M15.9 11.5V7.3a1.3 1.3 0 0 1 2.6 0V11.5M7.2 11.5V15c0 3.6 2.3 6 5.6 6h.4c3.1 0 5.3-2.4 5.3-6v-3.5"/>',
-  g_pinch: '<path d="M7.2 11.5c-1.6-.3-2.6-1.6-2.6-3.1a3 3 0 0 1 6 0c0 .9-.4 1.7-1.1 2.3M10.2 11.5a1.3 1.3 0 0 1 2.6 0M13.2 11.5a1.3 1.3 0 0 1 2.6 0M15.9 11.5a1.3 1.3 0 0 1 2.6 0M7.2 11.5V15c0 3.6 2.3 6 5.6 6h.4c3.1 0 5.3-2.4 5.3-6v-3.5"/>',
-  g_pinchMove: '<path d="M7.2 11.5c-1.6-.3-2.6-1.6-2.6-3.1a3 3 0 0 1 6 0c0 .9-.4 1.7-1.1 2.3M10.2 11.5a1.3 1.3 0 0 1 2.6 0M13.2 11.5a1.3 1.3 0 0 1 2.6 0M15.9 11.5a1.3 1.3 0 0 1 2.6 0M7.2 11.5V15c0 3.6 2.3 6 5.6 6h.4c3.1 0 5.3-2.4 5.3-6v-3.5M19.6 5.2l1.7-1.7 1.7 1.7M19.6 17.8l1.7 1.7 1.7-1.7M21.3 3.8v15.4"/>'
+  aperture: '<circle cx="12" cy="12" r="9"/><path d="M12 3v6M20 8l-5 3M19 17l-5-3M12 21v-6M4 16l5-3M5 7l5 3"/>'
 };
 const ico = (n, c = '') => `<span class="ic ${c}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg></span>`;
 $$('[data-i]').forEach(el => { el.outerHTML = ico(el.dataset.i); });
+/* 제스처 아이콘: 노란색 손동작 이모지 (실제 인식 제스처와 같은 손 모양) */
+const GE = { Open_Palm: '✋', Closed_Fist: '✊', Victory: '✌️', Thumb_Up: '👍', Pointing_Up: '☝️', Swipe: '☝️', Pinch: '🤏', PinchMove: '🤏', OK: '👌' };
+const gem = (k, cls = '') => `<span class="gem ${cls}" aria-hidden="true">${GE[k] || ''}</span>`;
+/* 제스처 인식 원: 기본 테두리 #444 · 진행/완료 #A78BFA · 시계 방향. p = 실제 유지 시간 기반 진행률(0~1) */
+const ringBox = (center, p = 0, cls = '') => `<div class="gring ${cls}"><svg viewBox="0 0 112 112" aria-hidden="true"><circle class="trk" cx="56" cy="56" r="51" pathLength="100"/><circle class="prg" cx="56" cy="56" r="51" pathLength="100" style="stroke-dashoffset:${(100 - p * 100).toFixed(1)}"/></svg>${center}</div>`;
 
 /* ---------- storage ---------- */
 const KEY = 'scenemate.v2';
@@ -576,7 +572,6 @@ routes.shoot = () => {
   const setPick = () => { S.pick = { sceneId: sc.id, role: me, postId }; save(); };
   const secure = window.isSecureContext;
   const hasMedia = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-  let perm = 'unknown';
   const ctxRow = () => {
     const p = postId && myPost(postId); if (!p) return '';
     const rs = postRoleStates(p);
@@ -592,35 +587,51 @@ routes.shoot = () => {
       ${ctxRow()}
       <label class="field"><span>장면</span><select id="ssc">${D.works.map(w2 => `<optgroup label="${esc(w2.title)}">${clipsOf(w2.id).map(s => `<option value="${s.id}" ${s.id === sc.id ? 'selected' : ''}>${esc(s.yt ? s.scene : s.title)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label class="field"><span>배역</span><select id="srl">${sc.roles.length ? sc.roles.map(r => `<option value="${r.k}" ${r.k === me ? 'selected' : ''}>${r.k} · ${esc(r.name)}</option>`).join('') : '<option value="">배역 없음</option>'}</select></label>
-      ${blocked ? `<div class="note err">${ico('alert', 's18')}<span>${blocked}</span></div>` : perm === 'prompt' ? `<p class="bm">카메라·마이크를 허용해 주세요.</p>` : perm === 'denied' ? `<div class="note err">${ico('alert', 's18')}<span>브라우저 설정에서 카메라·마이크를 허용해 주세요.</span></div>` : ''}
-      <div class="stack" style="gap:8px">${blocked ? '' : `<button class="btn" id="sgo">${perm === 'prompt' ? '권한 허용' : '촬영 준비'}</button>`}<button class="btn text" id="spr" style="align-self:center">카메라 없이 연습</button></div>
+      ${blocked ? `<div class="note err">${ico('alert', 's18')}<span>${blocked}</span></div>` : ''}
+      <div class="stack" style="gap:8px">${blocked ? '' : `<button class="btn" id="sgo">${ico('camera', 's20')} 촬영 시작</button>`}<button class="btn text" id="spr" style="align-self:center">카메라 없이 연습</button></div>
     </div>`;
     $('#ssc').onchange = e => { sc = scene(e.target.value); me = sc.roles[0]?.k || null; postId = null; setPick(); draw(); };
     $('#srl').onchange = e => { me = e.target.value || null; setPick(); draw(); };
     $('#sunlink') && ($('#sunlink').onclick = () => { postId = null; setPick(); draw(); });
     $('#spr').onclick = () => { setPick(); go('practice'); };
-    $('#sgo') && ($('#sgo').onclick = () => { setPick(); camera(sc, me); });
+    $('#sgo') && ($('#sgo').onclick = e => { setPick(); enterCamera(sc, me, { back: !!(e && e.detail === 0 && S.pick.auto) }); });
   };
   draw();
-  permState().then(p => { if (p !== perm && location.hash.startsWith('#shoot') && $('#ssc')) { perm = p; draw(); } });
 };
 
+/* ---------- 카메라·마이크 권한: 서비스 안내 팝업 → (허용) 실제 브라우저 권한 요청 ----------
+ * 이미 허용된 경우(권한 API 'granted', 또는 권한 API가 없는 Safari에서 이 브라우저가 이전에 실제로 허용한 기록)는 팝업 없이 바로 진입한다.
+ * 팝업의 '허용'은 안내일 뿐이며, 실제 카메라는 브라우저 권한 요청(getUserMedia)이 승인된 뒤에만 켜진다. */
+async function enterCamera(sc, me, { back = false } = {}) {
+  const p = await permState();
+  if (p === 'granted' || (p === 'unknown' && S.camGranted)) return camera(sc, me);
+  let decided = false;
+  const deny = () => { if (decided) return; decided = true; if (back && history.length > 1) history.back(); };
+  sheet(`<div class="perm"><div class="ring">${ico('camera', 's28')}</div><h2 class="t2">카메라 및 마이크 접근</h2><p class="bm" style="color:var(--t1)">연기 촬영을 위해 카메라와 마이크를 허용해 주세요.</p></div>
+    <div class="stack" style="gap:8px"><button class="btn" id="pallow">허용</button><button class="btn secondary" id="pdeny">허용 안 함</button></div>`, {
+    center: true, onMount: (el, close) => {
+      $('#pallow', el).onclick = () => { decided = true; close(); camera(sc, me); };
+      $('#pdeny', el).onclick = () => { close(); deny(); };
+      el.parentElement.addEventListener('click', e => { if (e.target === el.parentElement) deny(); });
+    }
+  });
+}
 /* ---------- gestures: 상태별 의미 (아이콘은 단색 SVG) ---------- */
 const GEST_INFO = [
-  { k: 'Open_Palm', i: 'g_palm', n: '손바닥', a: '시작 · 계속' },
-  { k: 'Closed_Fist', i: 'g_fist', n: '주먹', a: '일시정지' },
-  { k: 'Victory', i: 'g_victory', n: '브이', a: '다시 찍기' },
-  { k: 'Thumb_Up', i: 'g_thumbUp', n: '엄지 올리기', a: '촬영 완료' },
-  { k: 'Pointing_Up', i: 'g_pointUp', n: '검지 올리기', a: '필터 설정' },
-  { k: 'Swipe', i: 'g_pointSwipe', n: '검지 좌우', a: '필터 변경' },
-  { k: 'Pinch', i: 'g_pinch', n: '핀치 들어 올리기', a: '목소리 설정' },
-  { k: 'PinchMove', i: 'g_pinchMove', n: '핀치 위아래', a: '높낮이 조절' },
-  { k: 'OK', i: 'g_ok', n: 'OK', a: '설정 적용' }
+  { k: 'Open_Palm', n: '손바닥', a: '시작 · 계속' },
+  { k: 'Closed_Fist', n: '주먹', a: '일시정지' },
+  { k: 'Victory', n: '브이', a: '다시 찍기' },
+  { k: 'Thumb_Up', n: '엄지 올리기', a: '촬영 완료' },
+  { k: 'Pointing_Up', n: '검지 올리기', a: '필터 설정' },
+  { k: 'Swipe', n: '검지 좌우', a: '필터 변경' },
+  { k: 'Pinch', n: '핀치 들어 올리기', a: '목소리 설정' },
+  { k: 'PinchMove', n: '핀치 위아래', a: '높낮이 조절' },
+  { k: 'OK', n: 'OK', a: '설정 적용' }
 ];
 const GNAME = Object.fromEntries(GEST_INFO.map(g => [g.k, g]));
 function gestureHelp(extra = '') {
   sheet(`<div class="between"><h2 class="t2">제스처</h2><button class="icbtn" data-close aria-label="닫기">${ico('close', 's20')}</button></div>
-    <div class="glist">${GEST_INFO.map(g => `<div>${ico(g.i)}<b>${g.n}</b><small>${g.a}</small></div>`).join('')}</div>
+    <div class="glist">${GEST_INFO.map(g => `<div>${gem(g.k)}<b>${g.n}</b><small>${g.a}</small></div>`).join('')}</div>
     <p class="mic">손 모양을 1초 유지하면 실행돼요. 모든 기능은 버튼으로도 쓸 수 있어요.</p>${extra}`);
 }
 
@@ -660,6 +671,7 @@ async function camera(sc, me) {
     if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') { try { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }); } catch (e2) { e = e2; } }
     if (!stream) return camError(e, sc, me);
   }
+  S.camGranted = true; save();
   if (!location.hash.startsWith('#shoot')) { stream.getTracks().forEach(t => t.stop()); return; }
   let ctx; try { ctx = await loadShootCtx(sc, me); } catch { ctx = undefined; }
   if (!location.hash.startsWith('#shoot')) { stream.getTracks().forEach(t => t.stop()); return; }
@@ -688,14 +700,15 @@ async function loadShootCtx(sc, me) {
 }
 function camError(e, sc, me) {
   const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError') { S.camGranted = false; save(); }
   const msg = n === 'NotAllowedError' || n === 'SecurityError' ? ['카메라·마이크를 허용해 주세요', '주소창의 사이트 설정에서 허용으로 바꾼 뒤 다시 시도해 주세요.']
     : n === 'NotFoundError' ? ['카메라를 찾을 수 없어요', '카메라와 마이크 연결을 확인해 주세요.']
     : n === 'NotReadableError' || n === 'AbortError' ? ['카메라를 사용할 수 없어요', '다른 앱이 카메라를 쓰고 있는지 확인해 주세요.']
     : ['촬영을 시작하지 못했어요', '페이지를 새로고침한 뒤 다시 시도해 주세요.'];
   console.warn('[camera]', n, e);
   view.innerHTML = `<div class="immersive-wrap" style="padding:calc(var(--sat) + 20px) 20px calc(24px + var(--sab))"><div class="empty grow" style="justify-content:center"><div class="ring">${ico('alert', 's28')}</div><p class="t3">${msg[0]}</p><p class="cap">${msg[1]}</p></div>
-    <div class="stack" style="gap:8px;max-width:480px;width:100%;margin:0 auto"><button class="btn" id="eretry">권한 허용</button><button class="btn secondary" id="eprac">카메라 없이 연습</button><button class="btn text" id="eback" style="align-self:center">돌아가기</button></div></div>`;
-  $('#eretry').onclick = () => camera(sc, me);
+    <div class="stack" style="gap:8px;max-width:480px;width:100%;margin:0 auto"><button class="btn" id="eretry">다시 시도</button><button class="btn secondary" id="eprac">카메라 없이 연습</button><button class="btn text" id="eback" style="align-self:center">돌아가기</button></div></div>`;
+  $('#eretry').onclick = () => enterCamera(sc, me);
   $('#eprac').onclick = () => go('practice');
   $('#eback').onclick = () => render();
 }
@@ -723,7 +736,7 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
   const hadSeg = i => st.segs.some(x => x.lineIdx === i);
   const startIdx = () => { if (!st.segs.length) return 0; let i = lines.findIndex((l, j) => l.r === me && !hadSeg(j)); if (i < 0) return 0; while (i > 0 && lines[i - 1].r !== me) i--; return i; };
   const gOn = () => st.gStatus === 'on';
-  const gi = name => gOn() && GNAME[name] ? ico(GNAME[name].i, 'gi') : '';
+  const gi = name => gOn() && GNAME[name] ? gem(name, 'gi') : '';
 
   view.innerHTML = `<div class="cam" id="cam" data-phase="ready">
     <div class="stage" id="stage">
@@ -798,9 +811,15 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
   /* ----- flow ----- */
   const countdown = then => {
     st.phase = 'countdown'; drawAll(); srStop();
-    let n = 3; const show = () => gestOverlay(`<div class="countdown" key="${n}">${n}</div>`);
-    show(); clearInterval(st.cdT);
-    st.cdT = setInterval(() => { n--; if (n <= 0) { clearInterval(st.cdT); gestOverlay(''); then(); } else show(); }, 1000);
+    // 3·2·1: 숫자마다 보라색 원이 1초 동안 줄어들고, 3초가 되는 순간 원을 지우고 촬영을 시작한다
+    clearTimeout(st.cdT); const t0 = performance.now();
+    const step = n => {
+      if (!st.alive) return;
+      if (n <= 0) { gestOverlay(''); then(); return; }
+      gestOverlay(ringBox(`<span class="countdown">${n}</span>`, 1, 'cd'));
+      st.cdT = setTimeout(() => step(n - 1), Math.max(0, t0 + (4 - n) * 1000 - performance.now()));
+    };
+    step(3);
   };
   const runLine = () => {
     if (!scripted) return;
@@ -950,16 +969,16 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
     const r = $('#setrow'); if (!r) return;
     if (st.phase !== 'ready' || st.mode !== 'main') { r.innerHTML = ''; r.hidden = true; return; }
     r.hidden = false;
-    r.innerHTML = `<button class="setbtn" id="fxopen-f" aria-label="필터 설정">${gOn() ? ico('g_pointUp') : ico('aperture')}<span class="k">필터</span>${fxName(st.fx.filter)}</button>
-      <button class="setbtn" id="fxopen-v" aria-label="목소리 설정">${gOn() ? ico('g_pinch') : ico('voice')}<span class="k">목소리</span>${pitchLabel(st.fx.pitch)}</button>
+    r.innerHTML = `<button class="setbtn" id="fxopen-f" aria-label="필터 설정">${gOn() ? gem('Pointing_Up') : ico('aperture')}<span class="k">필터</span>${fxName(st.fx.filter)}</button>
+      <button class="setbtn" id="fxopen-v" aria-label="목소리 설정">${gOn() ? gem('Pinch') : ico('voice')}<span class="k">목소리</span>${pitchLabel(st.fx.pitch)}</button>
       <span class="grow"></span><button class="icbtn" id="ghelp" aria-label="제스처 도움말">${ico('help', 's20')}</button>`;
     $('#fxopen-f').onclick = () => openPanel('filter');
     $('#fxopen-v').onclick = () => openPanel('voice');
     $('#ghelp').onclick = () => gestureHelp();
   };
   const idleHint = () => {
-    if (st.mode !== 'main' || st.gesture) return;
-    if (st.phase === 'ready' && gOn()) gestOverlay(`<div class="ghint">${ico('g_palm')}<p>손바닥을 보여주세요</p></div>`);
+    if (st.mode !== 'main' || st.gesture || st.dropWait) return;
+    if (st.phase === 'ready' && gOn()) gestOverlay(`${ringBox(gem('Open_Palm'), 0, 'idle')}<p class="gfb">손바닥을 보여주세요</p>`);
     else if (st.phase === 'countdown' || st.phase === 'stopping') return;
     else gestOverlay('');
   };
@@ -970,8 +989,7 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
   const xp = $('#xp');
   let vRaf = 0, testRec = null, playSrc = null, playNode = null, playAn = null;
   const setGs = (t, on = false) => { const g = $('#xgs'); if (g) { g.className = 'xp-gs' + (on ? ' on' : ''); g.innerHTML = t; } };
-  const ringSVG = (p, size = 56) => { const r = size / 2 - 4, C = 2 * Math.PI * r; return `<svg class="r" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="rgba(255,255,255,.22)" stroke-width="4" fill="none"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}"/></svg>`; };
-  const xRing = p => { const r = $('#xring'); if (!r) return; r.innerHTML = p == null ? '' : `<div class="gring" style="width:72px;height:72px">${ringSVG(p, 72)}<div class="core" style="inset:9px">${ico('g_ok')}</div></div>`; };
+  const xRing = p => { const r = $('#xring'); if (!r) return; if (p == null) { r.innerHTML = ''; return; } const prg = $('.prg', r); if (prg) prg.style.strokeDashoffset = (100 - p * 100).toFixed(1); else r.innerHTML = ringBox(gem('OK'), p, 'sm'); if (p >= 1) $('.gring', r)?.classList.add('done'); };
   const stopPlay = () => { try { playSrc && playSrc.stop(); } catch {} playSrc = null; try { playNode && playNode.disconnect(); } catch {} playNode = null; };
   const openPanel = tab => {
     if (st.phase !== 'ready') return;
@@ -1005,7 +1023,7 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
         <div class="xp-bot">${panelTabs()}
           <div class="fthumbs" role="listbox" aria-label="필터">${FX.FILTERS.map(f => `<button class="fth ${d.filter === f.k ? 'on' : ''}" data-f="${f.k}" role="option" aria-selected="${d.filter === f.k}"><canvas width="72" height="72"></canvas><span>${f.n}</span></button>`).join('')}</div>
           <label class="xp-slider" id="xsl" ${d.filter === 'orig' ? 'hidden' : ''}><span class="mic">강도</span><input type="range" min="0" max="100" step="5" id="xstr" value="${Math.round(d.strength * 100)}" aria-label="필터 강도"><b id="xstrv">${Math.round(d.strength * 100)}%</b></label>
-          ${gOn() ? `<div class="xp-hint"><span>${ico('g_pointSwipe')}검지로 필터 변경</span><span>${ico('g_ok')}OK로 적용</span></div>` : ''}
+          ${gOn() ? `<div class="xp-hint"><span>${gem('Swipe')}검지로 필터 변경</span><span>${gem('OK')}OK로 적용</span></div>` : ''}
           <button class="btn" id="xapply">필터 적용</button></div>`;
       if (st.pipe) st.pipe.thumbTargets = $$('.fth canvas', xp);
       $$('[data-f]', xp).forEach(b => b.onclick = () => setFilter(b.dataset.f));
@@ -1022,7 +1040,7 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
           <div class="vtest"><p class="vline">“${TEST_LINE}”</p><p class="vst" id="vst"></p>
             <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm secondary auto" id="vrec"></button><button class="btn sm text" id="vorig">원본 듣기</button><button class="btn sm text" id="vmod">변경 듣기</button></div></div>
           <div class="row" style="gap:8px"><button class="icbtn" id="vminus" aria-label="한 단계 낮게">−</button><input type="range" min="-6" max="6" step="1" id="vrange" value="${d.pitch}" aria-label="목소리 높낮이"><button class="icbtn" id="vplus" aria-label="한 단계 높게">+</button></div>
-          ${gOn() ? `<div class="xp-hint"><span>${ico('g_pinchMove')}핀치로 높낮이 조절</span><span>${ico('g_ok')}OK로 적용</span></div>` : ''}
+          ${gOn() ? `<div class="xp-hint"><span>${gem('PinchMove')}핀치로 높낮이 조절</span><span>${gem('OK')}OK로 적용</span></div>` : ''}
           <div class="row" style="gap:8px"><button class="btn secondary auto" id="vreset">초기화</button><button class="btn grow" id="xapply">목소리 적용</button></div></div>`;
       $('#vrange').oninput = e => setPitch(+e.target.value);
       $('#vminus').onclick = () => setPitch(d.pitch - 1); $('#vplus').onclick = () => setPitch(d.pitch + 1);
@@ -1100,8 +1118,8 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
     if (!st.ok || Math.hypot(h.px - st.ok.x, h.py - st.ok.y) > 0.05) { if (st.ok) setGs('손을 고정해 주세요'); st.ok = { t0: now, x: h.px, y: h.py }; }
     st.ok.seen = now;
     const p = Math.min(1, (now - st.ok.t0) / 1000); xRing(p);
-    if (p > 0.05) setGs(`${ico('g_ok')}OK 인식 중`, true);
-    if (p >= 1) { xRing(null); st.ok = null; setGs(`${ico('check')}적용`, true); closePanel(true); }
+    if (p > 0.05) setGs('OK 인식 중', true);
+    if (p >= 1) { st.ok = null; setGs(`${ico('check', 's16')}적용`, true); setTimeout(() => closePanel(true), 300); }
   };
   const okLost = now => { if (st.ok && now - st.ok.seen > 300) { const p = (st.ok.seen - st.ok.t0) / 1000; st.ok = null; xRing(null); if (p > 0.25) setGs('1초 동안 유지해 주세요'); } };
   const filterGesture = (h, now) => {
@@ -1111,7 +1129,7 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
       st.pLast = now; if (st.ax == null) st.ax = h.ix;
       const dx = h.ix - st.ax;
       if (now > (st.swCool || 0) && Math.abs(dx) > 0.12) { stepFilter(dx > 0 ? 1 : -1); st.ax = h.ix; st.swCool = now + 550; }
-      if (!st.ok) setGs(`${ico('g_pointSwipe')}${dx > 0.03 ? '다음 필터' : dx < -0.03 ? '이전 필터' : '좌우로 움직이세요'}`, true);
+      if (!st.ok) setGs(`${gem('Swipe')}${dx > 0.03 ? '다음 필터' : dx < -0.03 ? '이전 필터' : '좌우로 움직이세요'}`, true);
     } else if (now - (st.pLast || 0) > 300 && !st.ok) { st.ax = null; setGs(''); }
   };
   const voiceGesture = (h, now) => {
@@ -1124,7 +1142,7 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
       const v = Math.max(-6, Math.min(6, st.v0 + n));
       if (v !== st.draft.pitch) setPitch(v);
       if ((v === 6 && raw > 0) || (v === -6 && raw < 0)) { st.y0 = st.ys; st.v0 = v; }
-      setGs(`${ico('g_pinchMove')}${raw > 0.4 ? '높게' : raw < -0.4 ? '낮게' : '위아래로 움직이세요'}`, true);
+      setGs(`${gem('PinchMove')}${raw > 0.4 ? '높게' : raw < -0.4 ? '낮게' : '위아래로 움직이세요'}`, true);
     } else if (now - (st.pinLast || 0) > 250 && !st.ok) { if (st.y0 != null) setGs(`${pitchLabel(st.draft.pitch)} 유지`); else setGs(''); st.y0 = null; st.ys = null; }
   };
 
@@ -1133,18 +1151,43 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
   /* ----- gestures (1초 유지) ----- */
   const ACT = { Open_Palm: mainAction, Closed_Fist: pauseAny, Victory: retake, Thumb_Up: () => finish(), Pointing_Up: () => openPanel('filter'), Pinch: () => openPanel('voice') };
   const HOLD = 1000;
-  const ringHTML = (g, p, label) => `<div class="gring">${ringSVG(p, 104)}<div class="core">${ico(g.i)}</div></div><p class="gfb">${label}</p>`;
+  const ringSet = (name, p, label, cls = '') => {
+    const g = $('#gest'); if (!g) return;
+    let r = $('.gring', g);
+    if (!r || r.dataset.k !== name || r.classList.contains('cd')) { g.innerHTML = `${ringBox(gem(name), p, cls)}<p class="gfb"></p>`; r = $('.gring', g); r.dataset.k = name; }
+    else { $('.prg', r).style.strokeDashoffset = (100 - p * 100).toFixed(1); r.className = 'gring ' + cls; }
+    $('.gfb', g).innerHTML = label;
+  };
   const onGesture = (name, now) => {
     if (!st.alive) return;
     if (now < st.cooldown || st.phase === 'countdown' || st.phase === 'stopping' || $('#sheet-root').children.length) { st.gesture = null; return; }
     if (name && ALLOWED().includes(name)) {
+      // State 02. 인식 중: 실제로 같은 손 모양이 연속 인식된 시간으로 진행률을 계산한다
       if (st.gesture !== name) { st.gesture = name; st.gStart = now; clearTimeout(st.fbT); }
       st.gLastSeen = now;
       const p = Math.min(1, (now - st.gStart) / HOLD);
       const label = (GLABEL[st.phase] || {})[name] || GNAME[name].a;
-      gestOverlay(ringHTML(GNAME[name], p, label));
-      if (p >= 1) { st.gesture = null; st.cooldown = now + 1500; flash(`<p class="gfb gok">${ico('check', 's20')}${label}</p>`); try { navigator.vibrate && navigator.vibrate(40); } catch {} st.pipe && st.pipe.beep(880, 70); ACT[name](); }
-    } else if (st.gesture && now - st.gLastSeen > 300) { const p = (st.gLastSeen - st.gStart) / HOLD; st.gesture = null; if (p > 0.25) flash(`<p class="gfb">다시 1초 유지해 주세요</p>`, 1200); else idleHint(); }
+      ringSet(name, p, label);
+      if (p >= 1) { // State 04. 완료: 100% + 짧은 완료 애니메이션 후 기능 실행
+        st.gesture = null; st.cooldown = now + 1500;
+        ringSet(name, 1, `${ico('check', 's18')}${label}`, 'done');
+        try { navigator.vibrate && navigator.vibrate(40); } catch {} st.pipe && st.pipe.beep(880, 70);
+        if (name === 'Open_Palm') { // 손바닥 → 손 내림 확인 → 3·2·1
+          st.dropWait = { t0: now, last: now, act: ACT[name] };
+          setTimeout(() => { if (st.dropWait) ringSet(name, 1, '손을 내려 주세요', 'done'); }, 450);
+        } else { const act = ACT[name]; st.fbT = setTimeout(() => { if (!st.gesture) idleHint(); }, 700); act(); }
+      }
+    } else if (st.gesture && now - st.gLastSeen > 300) { // State 03. 중단: 진행률 초기화 · 회색 복귀 · 실행 안 함
+      const k = st.gesture, p = (st.gLastSeen - st.gStart) / HOLD; st.gesture = null;
+      if (p > 0.2) { ringSet(k, 0, '다시 1초 유지해 주세요', 'idle'); clearTimeout(st.fbT); st.fbT = setTimeout(() => { if (!st.gesture) idleHint(); }, 1100); } else idleHint();
+    }
+  };
+  /* 손바닥 인식 완료 뒤, 손을 내렸는지(손바닥이 0.35초 이상 보이지 않음) 확인하고 카운트다운을 시작한다. 손이 8초 넘게 계속 보이면 그대로 진행. */
+  const dropCheck = (name, now) => {
+    const d = st.dropWait; if (!d) return false;
+    if (name === 'Open_Palm') d.last = now;
+    if (now - d.last > 350 || now - d.t0 > 8000) { st.dropWait = null; gestOverlay(''); d.act(); }
+    return true;
   };
   const loop = rec => {
     let lastT = 0;
@@ -1160,8 +1203,7 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
           window.__sm_lastHand = h;
           if (st.mode === 'filter') filterGesture(h, now);
           else if (st.mode === 'voice') voiceGesture(h, now);
-          else if (st.phase === 'ready') onGesture(h.name === 'Pinch' ? (h.wy < 0.62 ? 'Pinch' : null) : h.name, now);
-          else onGesture(cat, now);
+          else { const nm = st.phase === 'ready' ? (h.name === 'Pinch' ? (h.wy < 0.62 ? 'Pinch' : null) : h.name) : cat; if (!dropCheck(nm, now)) onGesture(nm, now); }
         } catch (e) { console.warn('[gesture]', e); }
       }
       st.raf = requestAnimationFrame(f);
@@ -1172,14 +1214,14 @@ function recordUI(sc, me, stream, ctx = { post: null, partner: {}, partnerFull: 
     if (S.settings.tutorialSeen || !gOn() || !st.alive) return;
     S.settings.tutorialSeen = true; save();
     sheet(`<h2 class="t2">손동작으로 촬영해요</h2>
-      <div class="glist">${['Open_Palm', 'Closed_Fist', 'Victory', 'Thumb_Up'].map(k => `<div>${ico(GNAME[k].i)}<b>${GNAME[k].n}</b><small>${GNAME[k].a}</small></div>`).join('')}</div>
+      <div class="glist">${['Open_Palm', 'Closed_Fist', 'Victory', 'Thumb_Up'].map(k => `<div>${gem(k)}<b>${GNAME[k].n}</b><small>${GNAME[k].a}</small></div>`).join('')}</div>
       <p class="mic">1초 유지하면 실행돼요. 버튼으로도 똑같이 쓸 수 있어요.</p><button class="btn" data-close>확인</button>`, { center: true });
   };
   if (S.settings.gesture && window.__SM_FAKE_HAND) { st.gStatus = 'on'; setTimeout(() => { loop({ recognizeForVideo: () => window.__SM_FAKE_HAND() }); drawAll(); }, 0); } // 자동 테스트용 손 데이터 주입
   else if (S.settings.gesture) {
     loadGesture().then(rec => { if (!st.alive) return; st.gStatus = 'on'; drawAll(); tutorial(); loop(rec); }).catch(e => { console.warn('[gesture load]', e); if (!st.alive) return; st.gStatus = 'fail'; drawAll(); toast('제스처를 쓸 수 없어 버튼으로 촬영해요'); });
   }
-  const stopAll = () => { try { stopPlay(); cancelAnimationFrame(vRaf); st.pipe && st.pipe.destroy(); } catch {} try { pipv.pause(); pipv.removeAttribute('src'); pipv.load(); } catch {} Object.values(pURL).forEach(u => URL.revokeObjectURL(u)); fullURL && URL.revokeObjectURL(fullURL); st.alive = false; clearTimeout(st.fbT); cancelAnimationFrame(st.raf); cancelAnimationFrame(st.pRaf); clearInterval(st.cdT); clearInterval(st.timerT); L && L.stop(); stream.getTracks().forEach(t => t.stop()); };
+  const stopAll = () => { try { stopPlay(); cancelAnimationFrame(vRaf); st.pipe && st.pipe.destroy(); } catch {} try { pipv.pause(); pipv.removeAttribute('src'); pipv.load(); } catch {} Object.values(pURL).forEach(u => URL.revokeObjectURL(u)); fullURL && URL.revokeObjectURL(fullURL); st.alive = false; clearTimeout(st.fbT); cancelAnimationFrame(st.raf); cancelAnimationFrame(st.pRaf); clearTimeout(st.cdT); clearInterval(st.timerT); L && L.stop(); stream.getTracks().forEach(t => t.stop()); };
   cleanup = () => { if (st.cur) { st.cur.r.ondataavailable = null; st.cur.r.onstop = null; try { st.cur.r.stop(); } catch {} } stopAll(); };
   document.addEventListener('visibilitychange', function vis() { if (!st.alive) { document.removeEventListener('visibilitychange', vis); return; } if (document.hidden && (st.phase === 'rec' || st.phase === 'partner')) pauseAny(); });
   window.__sm_rec = st; // for automated checks
@@ -1202,7 +1244,7 @@ function createPost(sc, me, t, { visibility = 'private', draft = false } = {}) {
   S.myPosts.unshift(p); save(); return p;
 }
 function shootRole(p, k, auto = false) {
-  S.pick = { sceneId: p.sceneId, role: k, postId: p.id }; save();
+  S.pick = { sceneId: p.sceneId, role: k, postId: p.id, auto }; save();
   go('shoot'); if (auto) setTimeout(() => $('#sgo')?.click(), 60);
 }
 function review(sc, me, segs, postId = null, fx = null) {
