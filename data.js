@@ -6,12 +6,7 @@
  */
 window.SM_DATA = (() => {
   const GENRES = ['로맨스', '휴먼', '코미디', '판타지', '스릴러', '범죄·액션', '의학', '시대극'];
-  const GENRE_POSTER = {
-    로맨스: 'linear-gradient(150deg,#C2497F 8%,#22071A 85%)', 휴먼: 'linear-gradient(150deg,#B88A2E 8%,#1E1406 85%)',
-    코미디: 'linear-gradient(150deg,#E2833A 8%,#2A1306 85%)', 판타지: 'linear-gradient(150deg,#6A49C2 8%,#100A20 85%)',
-    스릴러: 'linear-gradient(150deg,#2F8C86 8%,#061A1A 85%)', '범죄·액션': 'linear-gradient(150deg,#C2443A 8%,#200808 85%)',
-    의학: 'linear-gradient(150deg,#4A62C2 8%,#0A0F24 85%)', 시대극: 'linear-gradient(150deg,#3A3F6E 8%,#08091A 85%)'
-  };
+  const GENRE_POSTER = Object.fromEntries(GENRES.map(g => [g, '#181818']));
   const W = (id, title, type, genre, year, net, logline) => ({ id, title, type, genre, year, net, logline });
   const works = [
     W('tears', '눈물의 여왕', '드라마', '로맨스', 2024, 'tvN', '재벌 3세 퀸즈 그룹 상속녀와 용두리 출신 슈퍼마켓 아들, 3년 차 부부의 위기와 기적 같은 사랑.'),
@@ -46,6 +41,24 @@ window.SM_DATA = (() => {
     W('veteran2', '베테랑2', '영화', '범죄·액션', 2024, 'CJ ENM', '서도철 형사와 강력범죄수사대가 연쇄살인 사건을 쫓으며 벌어지는 이야기.'),
     W('springseoul', '서울의 봄', '영화', '시대극', 2023, '플러스엠 엔터테인먼트', '1979년 12월 12일, 수도 서울에서 벌어진 반란과 이를 막으려는 이들의 9시간.')
   ];
+  /* 공식 포스터 (posterUrl): TVmaze 공개 API의 작품 대표 포스터(방송사·제작사 배포 키아트)를 연결합니다.
+   * 2026-12-16 확인: 작품명·첫 방송 연도·방송사가 데이터와 일치하는 항목만 등록했습니다.
+   * 포스터 저작권은 각 방송사·제작사·배급사에 있으며 출처는 앱 안에 표시합니다.
+   * 공식 이미지를 확보하지 못한 작품(야인시대, 영화 7편)은 posterUrl 을 비워 공통 대체 이미지를 씁니다. */
+  const TVMAZE = {
+    tears: '507/1269260', goblin: '532/1330901', chief1958: '507/1269281', parasyte: '511/1279233', hibye: '237/594479',
+    taxi3: '593/1482854', glory: '433/1084564', kimsaboo: '458/1146656', mister: '150/375701', moving: '472/1181779',
+    lie100: '645/1613484', lovelyrunner: '510/1276542', heirs: '52/131713', dots: '46/115575', kick1: '70/175955',
+    kick2: '70/175962', kick3: '70/176327', reply88: '27/67574', cloy: '235/588087', hospital: '323/807792',
+    itaewon: '236/591651', wotm: '460/1151178', sunshine: '159/399228'
+  };
+  works.forEach(w => {
+    const t = TVMAZE[w.id];
+    w.posterUrl = t ? `https://static.tvmaze.com/uploads/images/medium_portrait/${t}.jpg` : null;
+    w.posterLg = t ? `https://static.tvmaze.com/uploads/images/original_untouched/${t}.jpg` : null;
+    w.backdropUrl = null;
+    w.posterSrc = t ? 'TVmaze' : null;
+  });
   /* 장면별 연습 대본 (SCENE MATE가 작성한 연습용 창작 대사 · 실제 극중 대사 아님)
    * key: YouTube ID. extra: 영상 제목에 언급되었거나 장면 진행상 필요한 연습용 상대역(실제 배역 확인 전).
    * 각 줄 'A|대사' → A=chars[0], B=chars[1] (extra 포함 순서). 앱에서 화자 캐릭터 ID로 변환됩니다. */
@@ -137,7 +150,7 @@ window.SM_DATA = (() => {
     K('g04Nic7pcLU', 'kick2', '영어 일타 고급 과외', '쇼트스토리', [C('황정음', '황정음'), C('정준혁', '윤시윤')], { embed: false }),
     K('TMhCyGRiyOw', 'kick2', '띠드버거 사주세요', 'TV-People', [], { quote: '띠드버거 사주세요' }),
     K('XcBSb3zsp0E', 'kick3', '이현우 성대모사 대결', 'TV-People', [C('김지원', '김지원'), C('이종석', '이종석')]),
-    K('Gc7Gr-Dahyk', 'reply88', '두근두근 덕선♥택 모먼트 모음', 'tvN D ENT', [C('성덕선', '이혜리'), C('최택', '박보검')], { long: true }),
+    K('Gc7Gr-Dahyk', 'reply88', '두근두근 덕선 · 택 모먼트 모음', 'tvN D ENT', [C('성덕선', '이혜리'), C('최택', '박보검')], { long: true }),
     K('fbXjsgmYbfY', 'cloy', '윤세리 앞에서 취중 고백하는 리정혁', 'tvN DRAMA', [C('리정혁', '현빈'), C('윤세리', '손예진')], { long: true }),
     K('duHW_sxC3Os', 'cloy', '경계선 위의 애틋한 포옹 (EP16)', '디글 :Diggle', [C('리정혁', '현빈'), C('윤세리', '손예진')], { long: true }),
     K('8q0dK1oh6wI', 'hospital', '후배들을 혼내는 김준완', 'tvN DRAMA', [C('김준완', '정경호')], { long: true }),
@@ -145,7 +158,7 @@ window.SM_DATA = (() => {
     K('xHHO1iacT5g', 'itaewon', '박새로이의 직진 고백 (16회)', 'JTBC Drama', [C('박새로이', '박서준'), C('조이서', '김다미')], { long: true, quote: '사랑하는데…' }),
     K('xqBe4L2F2Cc', 'wotm', '대용품이었다는 걸 깨달은 여다경', 'JTBC Drama', [C('여다경', '한소희')], { quote: '난 지선우 대용품일 뿐이었다는 거' }),
     K('twdlS4CBOko', 'sunshine', '외부대신을 참교육하는 유진 초이 (EP9)', 'tvN DRAMA', [C('유진 초이', '이병헌')], { long: true }),
-    K('tTd8EaKXcQI', 'sunshine', '유진 초이♥고애신 명장면 하이라이트', 'TVING 티빙', [C('유진 초이', '이병헌'), C('고애신', '김태리')], { long: true }),
+    K('tTd8EaKXcQI', 'sunshine', '유진 초이 · 고애신 명장면 하이라이트', 'TVING 티빙', [C('유진 초이', '이병헌'), C('고애신', '김태리')], { long: true }),
     K('jaKkkSwjvw4', 'midnight', '웃음 터지는 장면', '환득', []),
     K('SnY8qQLLbfQ', 'outlaws', '아직 싱글이야', '오무비 5moviefilm', [C('마석도', '마동석')], { quote: '혼자야? 어, 아직 싱글이야' }),
     K('FQTBycbJBg0', 'extreme', '치킨을 너무 잘 튀겨 서러운 마형사', '무비로그', [C('마형사', '진선규')]),
@@ -158,7 +171,7 @@ window.SM_DATA = (() => {
 
   /* SCENE MATE 오리지널 연습 대본 — 첫 버전 앱에 들어 있던 창작 대본(실제 드라마·영화 대사 아님) */
   const originals = [
-    { id: 'unsaid', title: '하지 못한 말', genre: '휴먼', poster: 'linear-gradient(150deg,#6A49C2 8%,#100A20 85%)',
+    { id: 'unsaid', title: '하지 못한 말', genre: '휴먼',
       synopsis: '출발 전날 밤, 버스 정류장. 졸업 후 먼 도시로 떠나기로 한 지우와, 끝내 붙잡지 못하는 오랜 친구 서준이 마지막으로 마주합니다.',
       roles: [ { k: 'A', name: '지우', desc: '말을 꺼내는 사람' }, { k: 'B', name: '서준', desc: '대답을 기다리는 사람' } ],
       lines: [
@@ -171,7 +184,7 @@ window.SM_DATA = (() => {
         { r: 'A', t: '그럼 꼭 다시 만나야겠네.', d: '눈물을 참으며' },
         { r: 'B', t: '약속할게. 잘 가, 지우야.', d: '부드럽게' }
       ] },
-    { id: 'deadline', title: '마감 10분 전', genre: '코미디', poster: 'linear-gradient(150deg,#E2833A 8%,#2A1306 85%)',
+    { id: 'deadline', title: '마감 10분 전', genre: '코미디',
       synopsis: '공모전 마감 10분 전, 파일이 열리지 않는다. 팀장 민서와 팀원 도윤, 하나는 각자의 방식으로 패닉에 빠진다.',
       roles: [ { k: 'A', name: '도윤', desc: '모든 걸 기계 탓하는 사람' }, { k: 'B', name: '하나', desc: '침착한 척하는 사람' }, { k: 'C', name: '민서', desc: '팀을 지휘하는 사람' } ],
       lines: [
@@ -184,7 +197,7 @@ window.SM_DATA = (() => {
         { r: 'C', t: '좋아, 그걸로 지금 바로 올려.', d: '단호하게' },
         { r: 'A', t: '역시 저 없으면 안 된다니까요.', d: '뻔뻔하게' }
       ] },
-    { id: 'call3am', title: '새벽 세 시의 통화', genre: '로맨스', poster: 'linear-gradient(150deg,#3A3F6E 8%,#08091A 85%)',
+    { id: 'call3am', title: '새벽 세 시의 통화', genre: '로맨스',
       synopsis: '헤어진 지 일 년. 잠들지 못한 새벽, 서준에게 걸려 온 전화 한 통. 둘은 아무 일 없다는 듯 안부를 묻는다.',
       roles: [ { k: 'A', name: '지우', desc: '전화를 받은 사람' }, { k: 'B', name: '서준', desc: '전화를 건 사람' } ],
       lines: [
@@ -195,7 +208,7 @@ window.SM_DATA = (() => {
         { r: 'A', t: '그거 물어보려고 전화한 거 아니잖아.', d: '천천히' },
         { r: 'B', t: '응. 그냥, 네 목소리 듣고 싶었어.', d: '진심으로' }
       ] },
-    { id: 'interrogation', title: '취조실', genre: '스릴러', poster: 'linear-gradient(150deg,#2F8C86 8%,#061A1A 85%)',
+    { id: 'interrogation', title: '취조실', genre: '스릴러',
       synopsis: '실종 사건의 마지막 목격자. 형사 하린은 무언가 숨기고 있는 참고인 태오를 압박한다.',
       roles: [ { k: 'A', name: '하린', desc: '진실을 쫓는 형사' }, { k: 'B', name: '태오', desc: '무언가 숨기는 참고인' } ],
       lines: [
@@ -206,7 +219,7 @@ window.SM_DATA = (() => {
         { r: 'A', t: '잠깐이 두 시간이에요?', d: '차갑게' },
         { r: 'B', t: '변호사 부르기 전엔 더 말 안 할게요.', d: '시선을 피하며' }
       ] },
-    { id: 'mirror', title: '거울 앞에서', genre: '휴먼', poster: 'linear-gradient(150deg,#4A62C2 8%,#0A0F24 85%)',
+    { id: 'mirror', title: '거울 앞에서', genre: '휴먼',
       synopsis: '첫 오디션 직전, 대기실 거울 앞. 유나는 떨리는 자신에게 마지막으로 말을 건다.',
       roles: [ { k: 'A', name: '유나', desc: '오디션을 앞둔 배우 지망생' } ],
       lines: [
@@ -215,7 +228,7 @@ window.SM_DATA = (() => {
         { r: 'A', t: '틀려도 돼. 멈추지만 않으면 돼.', d: '숨을 크게 쉬고' },
         { r: 'A', t: '좋아. 이제 나가자, 유나야.', d: '미소 지으며' }
       ] },
-    { id: 'rooftop', title: '옥상 추격', genre: '범죄·액션', poster: 'linear-gradient(150deg,#C2443A 8%,#200808 85%)',
+    { id: 'rooftop', title: '옥상 추격', genre: '범죄·액션',
       synopsis: '건물 옥상 끝, 더는 도망칠 곳이 없다. 경호원 강이와 정체불명의 도둑 레오가 대치한다.',
       roles: [ { k: 'A', name: '강이', desc: '끝까지 쫓는 경호원' }, { k: 'B', name: '레오', desc: '여유로운 도둑' } ],
       lines: [
@@ -224,7 +237,7 @@ window.SM_DATA = (() => {
         { r: 'A', t: '가방 내려놓고 손 들어.', d: '한 걸음 다가서며' },
         { r: 'B', t: '미안. 난 내려가는 길을 따로 준비했거든.', d: '씩 웃으며' }
       ] },
-    { id: 'kitchen', title: '엄마의 레시피', genre: '휴먼', poster: 'linear-gradient(150deg,#B88A2E 8%,#1E1406 85%)',
+    { id: 'kitchen', title: '엄마의 레시피', genre: '휴먼',
       synopsis: '엄마가 떠난 뒤 처음 맞는 명절. 세 남매가 엄마의 손글씨 레시피를 펼쳐 놓고 서툴게 요리를 시작한다.',
       roles: [ { k: 'A', name: '수아', desc: '첫째, 책임감 강한 언니' }, { k: 'B', name: '민규', desc: '둘째, 분위기 메이커' }, { k: 'C', name: '다은', desc: '막내, 솔직한 아이' } ],
       lines: [
@@ -235,7 +248,7 @@ window.SM_DATA = (() => {
         { r: 'B', t: '별표는 꼭 맛있게 하라는 뜻이래.', d: '목이 메지만 장난스럽게' },
         { r: 'C', t: '그럼 우리 진짜 맛있게 만들자.', d: '눈물을 닦으며' }
       ] },
-    { id: 'confession', title: '도서관 마지막 자리', genre: '로맨스', poster: 'linear-gradient(150deg,#C2497F 8%,#22071A 85%)',
+    { id: 'confession', title: '도서관 마지막 자리', genre: '로맨스',
       synopsis: '시험 기간, 늘 같은 자리에 앉던 두 사람. 오늘은 처음으로 서로에게 말을 건다.',
       roles: [ { k: 'A', name: '하윤', desc: '먼저 말을 거는 사람' }, { k: 'B', name: '시우', desc: '놀라는 사람' } ],
       lines: [

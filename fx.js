@@ -14,15 +14,13 @@ window.SM_FX = (() => {
   const scale = (r, g, b) => [[r, 0, 0], [0, g, 0], [0, 0, b]];
   // build(matrix ops, contrast, offset)
   const F = (k, n, m, { c = 1, o = [0, 0, 0], vig = 0, grain = 0 } = {}) => ({ k, n, m: m.map(r => r.map(x => x * c)), o: o.map(x => x * c + 0.5 * (1 - c)), vig, grain });
-  const SEPIA = [[0.393, 0.769, 0.189], [0.349, 0.686, 0.168], [0.272, 0.534, 0.131]];
   const FILTERS = [
     F('orig', '원본', I),
     F('warm', '따뜻하게', mul(scale(1.08, 1.0, 0.84), sat(1.08)), { o: [0.035, 0.012, -0.01] }),
     F('cool', '차갑게', mul(scale(0.88, 1.0, 1.14), sat(0.95)), { o: [-0.01, 0.012, 0.045] }),
     F('mono', '흑백', sat(0), { c: 1.12 }),
     F('film', '필름', mul(scale(1.03, 1.0, 0.94), sat(0.72)), { c: 0.88, o: [0.05, 0.035, 0.02], vig: 0.25, grain: 0.07 }),
-    F('cine', '시네마틱', [[1.12, -0.06, -0.02], [-0.02, 1.0, 0.02], [-0.08, 0.1, 0.98]], { c: 1.16, o: [-0.01, 0.0, 0.035], vig: 0.55 }),
-    F('vintage', '빈티지', mul(SEPIA, sat(0.9)).map(r => r.map(x => x * 0.92)), { c: 0.92, o: [0.06, 0.04, 0.02], vig: 0.6, grain: 0.05 })
+    F('cine', '시네마틱', [[1.12, -0.06, -0.02], [-0.02, 1.0, 0.02], [-0.08, 0.1, 0.98]], { c: 1.16, o: [-0.01, 0.0, 0.035], vig: 0.55 })
   ];
   const FMAP = Object.fromEntries(FILTERS.map(f => [f.k, f]));
 
@@ -164,7 +162,7 @@ window.SM_FX = (() => {
   }
 
   /* ---------- composite engine ---------- */
-  const ROLE_HEX = { A: '#B08CFF', B: '#4FE0B6', C: '#FFD25A', D: '#7FB2FF' };
+  const ROLE_HEX = { A: '#FF7AA8', B: '#A78BFA', C: '#F5C26B', D: '#7DD3FC' }; // styles.css --rA~--rD 와 동일
   const LAYOUTS = { cut: { n: '컷 전환', W: 720, H: 1280 }, lr: { n: '좌우 분할', W: 1080, H: 960 }, tb: { n: '상하 분할', W: 720, H: 1280 } };
   function cover(g, src, sw, sh, x, y, w, h) { if (!sw || !sh) return; const s = Math.max(w / sw, h / sh); const dw = sw * s, dh = sh * s; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(src, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); g.restore(); }
   function wrap(g, text, maxW) { const out = []; let line = ''; for (const ch of String(text)) { const t = line + ch; if (g.measureText(t).width > maxW && line) { out.push(line); line = ch.trimStart(); } else line = t; } if (line) out.push(line); return out; }
@@ -197,7 +195,7 @@ window.SM_FX = (() => {
       try { rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); } catch { rec = new MediaRecorder(stream); }
       rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     } else node.connect(ac.destination);
-    const FONT = '"Noto Sans KR", -apple-system, sans-serif';
+    const FONT = '"Pretendard Variable", Pretendard, -apple-system, sans-serif';
     let cur = null;
     const panels = () => {
       const n = roles.length;
@@ -207,37 +205,37 @@ window.SM_FX = (() => {
     };
     const PN = panels();
     const draw = () => {
-      g.fillStyle = '#0B0A0D'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#0E0E0E'; g.fillRect(0, 0, W, H);
       const live = cur && cur.blob && v.readyState >= 2 && v.videoWidth;
       if (live) { const cc = cache[cur.role] || (cache[cur.role] = document.createElement('canvas')); if (cc.width !== 360) { cc.width = 360; cc.height = 640; } cover(cc.getContext('2d'), v, v.videoWidth, v.videoHeight, 0, 0, 360, 640); }
       if (!PN) {
         if (live) cover(g, v, v.videoWidth, v.videoHeight, 0, 0, W, H);
-        else if (cur && !cur.blob) { g.fillStyle = '#7D7984'; g.font = `500 26px ${FONT}`; g.textAlign = 'center'; g.fillText('아직 촬영되지 않은 대사', W / 2, H / 2 - 40); g.textAlign = 'left'; }
+        else if (cur && !cur.blob) { g.fillStyle = '#808080'; g.font = `500 26px ${FONT}`; g.textAlign = 'center'; g.fillText('아직 촬영되지 않은 대사', W / 2, H / 2 - 40); g.textAlign = 'left'; }
       } else {
         PN.forEach(pn => {
           const active = cur && cur.role === pn.k;
           if (active && live) cover(g, v, v.videoWidth, v.videoHeight, pn.x, pn.y, pn.w, pn.h);
           else if (cache[pn.k]) cover(g, cache[pn.k], 360, 640, pn.x, pn.y, pn.w, pn.h);
-          else { g.fillStyle = '#1B1A1F'; g.fillRect(pn.x, pn.y, pn.w, pn.h); g.fillStyle = '#55525B'; g.font = `500 24px ${FONT}`; g.textAlign = 'center'; g.fillText('촬영 영상 없음', pn.x + pn.w / 2, pn.y + pn.h / 2); g.textAlign = 'left'; }
+          else { g.fillStyle = '#181818'; g.fillRect(pn.x, pn.y, pn.w, pn.h); g.fillStyle = '#808080'; g.font = `500 24px ${FONT}`; g.textAlign = 'center'; g.fillText('촬영 영상 없음', pn.x + pn.w / 2, pn.y + pn.h / 2); g.textAlign = 'left'; }
           if (!active) { g.fillStyle = 'rgba(0,0,0,.42)'; g.fillRect(pn.x, pn.y, pn.w, pn.h); }
-          const col = ROLE_HEX[pn.k] || '#B7A4FA';
+          const col = ROLE_HEX[pn.k] || '#B3B3B3';
           if (active) { g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(pn.x + 3, pn.y + 3, pn.w - 6, pn.h - 6); }
           g.font = `700 22px ${FONT}`; const nm = labelOf(pn.k); const tw = g.measureText(nm).width + 40;
           g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(pn.x + 16, pn.y + (layout === 'tb' && pn.y > 0 ? 16 : 120), tw, 38);
           g.fillStyle = col; g.beginPath(); g.arc(pn.x + 32, pn.y + (layout === 'tb' && pn.y > 0 ? 35 : 139), 6, 0, Math.PI * 2); g.fill();
-          g.fillStyle = '#F6F5F6'; g.fillText(nm, pn.x + 44, pn.y + (layout === 'tb' && pn.y > 0 ? 43 : 147));
+          g.fillStyle = '#FFFFFF'; g.fillText(nm, pn.x + 44, pn.y + (layout === 'tb' && pn.y > 0 ? 43 : 147));
         });
-        if (layout === 'lr') { g.fillStyle = '#0B0A0D'; for (let i = 1; i < roles.length; i++) g.fillRect(Math.round(i * W / roles.length) - 2, 0, 4, H); }
-        if (layout === 'tb') { g.fillStyle = '#0B0A0D'; for (let i = 1; i < roles.length; i++) g.fillRect(0, Math.round(i * H / roles.length) - 2, W, 4); }
+        if (layout === 'lr') { g.fillStyle = '#0E0E0E'; for (let i = 1; i < roles.length; i++) g.fillRect(Math.round(i * W / roles.length) - 2, 0, 4, H); }
+        if (layout === 'tb') { g.fillStyle = '#0E0E0E'; for (let i = 1; i < roles.length; i++) g.fillRect(0, Math.round(i * H / roles.length) - 2, W, 4); }
       }
-      const th = g.createLinearGradient(0, 0, 0, 110); th.addColorStop(0, 'rgba(0,0,0,.6)'); th.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = th; g.fillRect(0, 0, W, 110);
-      g.fillStyle = '#F6F5F6'; g.font = `600 24px ${FONT}`; g.fillText('SCENE MATE', 30, 50); g.fillStyle = '#B9B5BC'; g.font = `500 20px ${FONT}`; g.fillText(title.slice(0, 40), 30, 82);
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, W, 104);
+      g.fillStyle = '#FFFFFF'; g.font = `600 24px ${FONT}`; g.fillText('SCENE MATE', 30, 50); g.fillStyle = '#B3B3B3'; g.font = `500 20px ${FONT}`; g.fillText(title.slice(0, 40), 30, 82);
       if (cur && cur.text) {
-        g.font = `700 ${layout === 'lr' ? 34 : 38}px ${FONT}`; const lines = wrap(g, cur.text, W - 80).slice(0, 2);
+        g.font = `600 ${layout === 'lr' ? 34 : 38}px ${FONT}`; const lines = wrap(g, cur.text, W - 80).slice(0, 2);
         const by = H - 50 - lines.length * 50;
-        const sh = g.createLinearGradient(0, by - 90, 0, H); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.8)'); g.fillStyle = sh; g.fillRect(0, by - 90, W, H - by + 90);
-        if (!PN) { const col = ROLE_HEX[cur.role] || '#B7A4FA'; g.font = `700 24px ${FONT}`; const nm = labelOf(cur.role); g.fillStyle = col; g.beginPath(); g.arc(46, by - 22, 7, 0, Math.PI * 2); g.fill(); g.fillStyle = '#F6F5F6'; g.fillText(nm, 62, by - 13); g.font = `700 38px ${FONT}`; }
-        lines.forEach((ln, j) => { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(ln, 42, by + 42 + j * 50); g.fillStyle = '#F6F5F6'; g.fillText(ln, 40, by + 40 + j * 50); });
+        g.fillStyle = 'rgba(14,14,14,.72)'; g.fillRect(0, by - 60, W, H - by + 60);
+        if (!PN) { const col = ROLE_HEX[cur.role] || '#B3B3B3'; g.font = `700 24px ${FONT}`; const nm = labelOf(cur.role); g.fillStyle = col; g.beginPath(); g.arc(46, by - 22, 7, 0, Math.PI * 2); g.fill(); g.fillStyle = '#FFFFFF'; g.fillText(nm, 62, by - 13); g.font = `600 38px ${FONT}`; }
+        lines.forEach((ln, j) => { g.fillStyle = '#FFFFFF'; g.fillText(ln, 40, by + 40 + j * 50); });
       }
     };
     const iv = setInterval(draw, 33);
